@@ -8,62 +8,109 @@ export const siteConfig = {
   tagline: 'Find Help. Get Work. Instantly.',
   description:
     'Instantatoz is an on-demand hourly workforce marketplace connecting customers who need short-term workers with verified service providers nearby.',
-  url: 'https://instantatoz.online',
-  supportEmail: 'support@instantatoz.online',
-  domain: 'instantatoz.online',
+  url: 'https://www.instantatoz.online',
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'manojbhatt900@gmail.com',
+  alternateEmail: process.env.NEXT_PUBLIC_ALTERNATE_EMAIL || 'support@instantatoz.online',
+  domain: 'www.instantatoz.online',
 
   // Social media — update when accounts are created
   social: {
-    twitter: '',
-    facebook: '',
-    instagram: '',
-    linkedin: '',
-    youtube: '',
-    whatsapp: '',
+    twitter: process.env.NEXT_PUBLIC_SOCIAL_TWITTER || '', // UPDATE_BEFORE_LAUNCH
+    facebook: process.env.NEXT_PUBLIC_SOCIAL_FACEBOOK || '', // UPDATE_BEFORE_LAUNCH
+    instagram: process.env.NEXT_PUBLIC_SOCIAL_INSTAGRAM || '', // UPDATE_BEFORE_LAUNCH
+    linkedin: process.env.NEXT_PUBLIC_SOCIAL_LINKEDIN || '', // UPDATE_BEFORE_LAUNCH
+    youtube: process.env.NEXT_PUBLIC_SOCIAL_YOUTUBE || '', // UPDATE_BEFORE_LAUNCH
+    whatsapp: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '919286599208',
   },
 
-  // App store links — update when apps are published
+  // Live PWA WebApp entrypoints (replaces "coming-soon" placeholders)
   apps: {
     userApp: {
-      playStore: '',
-      appStore: '',
-      status: 'coming-soon' as const,
+      playStore: '/download-app',
+      appStore: '/download-app',
+      pwaUrl: '/download-app',
+      status: 'live' as const,
     },
     workerApp: {
-      playStore: '',
-      appStore: '',
-      status: 'coming-soon' as const,
+      playStore: '/download-app',
+      appStore: '/download-app',
+      pwaUrl: '/download-app',
+      status: 'live' as const,
     },
   },
 
-  // Contact info — update with real details
+  // Contact info — MSME Udyam registered Uttarkashi enterprise details
   contact: {
-    email: 'support@instantatoz.online',
-    phone: '', // Add when available
-    address: '', // Add when available
-    city: '',
-    state: '',
-    pincode: '',
+    email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'manojbhatt900@gmail.com',
+    alternateEmail: process.env.NEXT_PUBLIC_ALTERNATE_EMAIL || 'support@instantatoz.online',
+    phone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+91-9286599208',
+    whatsapp: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '919286599208',
+    address:
+      process.env.NEXT_PUBLIC_BUSINESS_ADDRESS ||
+      '37kh, Bagiyal, Bagiyal Gaon, Po-Pata, Barahat Range, Block Bhatwari',
+    city: process.env.NEXT_PUBLIC_BUSINESS_CITY || 'Uttarkashi',
+    state: process.env.NEXT_PUBLIC_BUSINESS_STATE || 'Uttarakhand',
+    pincode: process.env.NEXT_PUBLIC_BUSINESS_PINCODE || '249193',
     country: 'India',
     workingHours: 'Monday – Saturday, 9:00 AM – 6:00 PM IST',
   },
 
-  // Business info — update after registration
+  // Business registration details (Udyam Registration Certificate: Instant A to Z)
   business: {
-    gstin: '', // Add after GST registration
-    cin: '', // Add after company registration
-    registrationNumber: '',
+    legalEntityName: 'Instant A to Z',
+    udyamNumber:
+      process.env.NEXT_PUBLIC_UDYAM_NUMBER || 'UDYAM-UK-13-0000855',
+    gstin:
+      process.env.NEXT_PUBLIC_GSTIN || 'Not Applicable (Below GST Threshold)', // UPDATE_BEFORE_LAUNCH
+    cin:
+      process.env.NEXT_PUBLIC_CIN || 'Micro Services Enterprise (Udyam Registered)',
+    registrationNumber:
+      process.env.NEXT_PUBLIC_UDYAM_NUMBER || 'UDYAM-UK-13-0000855',
   },
 
-  // Grievance officer — update before launch
+  // Grievance officer under IT (Intermediary Guidelines) Rules, 2021
   grievanceOfficer: {
-    name: '', // Add before launch
-    email: 'support@instantatoz.online',
-    phone: '',
-    address: '',
+    name:
+      process.env.NEXT_PUBLIC_GRIEVANCE_OFFICER_NAME ||
+      'Manoj Bhatt (Founder & CEO)',
+    email:
+      process.env.NEXT_PUBLIC_GRIEVANCE_OFFICER_EMAIL ||
+      process.env.NEXT_PUBLIC_SUPPORT_EMAIL ||
+      'manojbhatt900@gmail.com',
+    alternateEmail:
+      process.env.NEXT_PUBLIC_ALTERNATE_EMAIL || 'support@instantatoz.online',
+    phone:
+      process.env.NEXT_PUBLIC_GRIEVANCE_OFFICER_PHONE ||
+      process.env.NEXT_PUBLIC_SUPPORT_PHONE ||
+      '+91-9286599208',
+    address:
+      process.env.NEXT_PUBLIC_GRIEVANCE_OFFICER_ADDRESS ||
+      process.env.NEXT_PUBLIC_BUSINESS_ADDRESS ||
+      '37kh, Bagiyal, Bagiyal Gaon, Po-Pata, Barahat Range, Block Bhatwari, Uttarkashi, Uttarakhand - 249193, India',
     responseTimeDays: 30,
   },
-} as const;
+};
+
+export function getSupportPhoneHref(phone = siteConfig.contact.phone): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return `mailto:${siteConfig.supportEmail}`;
+  const formatted = digits.startsWith('91') ? `+${digits}` : digits.length === 10 ? `+91${digits}` : `+${digits}`;
+  return `tel:${formatted}`;
+}
+
+export function getWhatsAppHelpHref(message?: string): string {
+  const raw = siteConfig.contact.whatsapp || siteConfig.contact.phone || '';
+  const digits = String(raw).replace(/\D/g, '');
+  const normalized =
+    digits.length === 10 ? `91${digits}` : digits || '919286599208';
+  const base = `https://wa.me/${normalized}`;
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+}
+
+export function getFormattedBusinessAddress(): string {
+  const { address, city, state, pincode, country } = siteConfig.contact;
+  return [address, city, state, pincode, country].filter(Boolean).join(', ');
+}
 
 export const navLinks = [
   { label: 'Home', href: '/' },

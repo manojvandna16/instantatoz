@@ -28,12 +28,12 @@ export async function searchNearbyWorkers(
     console.error('[searchNearbyWorkers] Error:', error);
     return {
       workers: [],
-      requestedRadiusKm: radiusKm || 1,
-      appliedRadiusKm: radiusKm || 1,
+      requestedRadiusKm: radiusKm || 5,
+      appliedRadiusKm: radiusKm || 5,
       expandedFromKm: null,
       settings: {
-        matchRadiusKm: 1,
-        maxExpandRadiusKm: 5,
+        matchRadiusKm: 5,
+        maxExpandRadiusKm: 15,
         workerResponseTimeMin: 5,
         arrivalTimeLimitMin: 30,
         minRating: 3.5,

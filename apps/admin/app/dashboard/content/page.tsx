@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, doc, setDoc, addDoc, deleteDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, addDoc, deleteDoc, query, limit } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { FileText, Plus, Edit3, Check, X, Save, RefreshCw, Trash2 } from 'lucide-react';
 
@@ -66,7 +66,7 @@ export default function ContentPage() {
     const db = getFirebaseDb();
     
     // Listen to content
-    const unsubContent = onSnapshot(collection(db, 'app_content'), (snap) => {
+    const unsubContent = onSnapshot(query(collection(db, 'app_content'), limit(50)), (snap) => {
       if (snap.empty) {
         setSections(DEFAULT_SECTIONS);
       } else {
@@ -84,7 +84,7 @@ export default function ContentPage() {
     });
 
     // Listen to FAQs
-    const unsubFaqs = onSnapshot(collection(db, 'faqs'), (snap) => {
+    const unsubFaqs = onSnapshot(query(collection(db, 'faqs'), limit(100)), (snap) => {
       const faqData: FAQ[] = [];
       snap.forEach(docSnap => {
         faqData.push({ id: docSnap.id, ...docSnap.data() } as FAQ);

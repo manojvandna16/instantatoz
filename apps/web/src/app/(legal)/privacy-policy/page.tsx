@@ -1,15 +1,24 @@
 import type { Metadata } from 'next';
 import { siteConfig } from '@/config/site';
+import { getCmsLegalDoc } from '@/lib/cms-server';
+import { CmsLegalBody } from '@/components/cms/CmsLegalBody';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'Privacy Policy | Instantatoz',
   description:
     'Learn how Instantatoz collects, uses, stores, and protects your personal data in accordance with the Information Technology Act, 2000 and the Digital Personal Data Protection Act.',
+  alternates: {
+    canonical: '/privacy-policy',
+  },
 };
 
-const LAST_UPDATED = '10 August 2026';
+const LAST_UPDATED = '23 December 2026';
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
+  const cmsDoc = await getCmsLegalDoc('privacy_policy');
+
   return (
     <div className="px-6 sm:px-10 py-10 max-w-4xl">
       {/* Header */}
@@ -18,14 +27,21 @@ export default function PrivacyPolicyPage() {
           Legal Document
         </div>
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Privacy Policy</h1>
-        <p className="text-sm text-gray-500">Last updated: {LAST_UPDATED}</p>
+        <p className="text-sm text-gray-500">Last updated: {cmsDoc?.lastUpdated || LAST_UPDATED}</p>
       </div>
 
+      {cmsDoc ? (
+        <CmsLegalBody
+          content={cmsDoc.content}
+          version={cmsDoc.version}
+          lastUpdated={cmsDoc.lastUpdated}
+        />
+      ) : (
+      <>
       {/* Legal counsel notice */}
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-8">
         <p className="text-sm text-amber-800 leading-relaxed">
-          <span className="font-semibold">Legal Notice:</span> This Privacy Policy should be
-          reviewed by qualified legal counsel before relying upon it. This document is subject to
+          <span className="font-semibold">Legal Notice:</span> This Privacy Policy is subject to
           the Information Technology Act, 2000, the Information Technology (Reasonable Security
           Practices and Procedures and Sensitive Personal Data or Information) Rules, 2011, and
           the Digital Personal Data Protection Act, 2023 (DPDP Act) to the extent applicable.
@@ -276,7 +292,7 @@ export default function PrivacyPolicyPage() {
                 {siteConfig.supportEmail}
               </a>
             </p>
-            <p><span className="font-semibold">Grievance Officer:</span> See{' '}
+            <p><span className="font-semibold">Grievance Officer:</span> {siteConfig.grievanceOfficer.name} — See{' '}
               <a href="/grievance-redressal" className="text-orange-600 hover:underline">
                 Grievance Redressal Policy
               </a>
@@ -286,6 +302,8 @@ export default function PrivacyPolicyPage() {
         </section>
 
       </div>
+      </>
+      )}
     </div>
   );
 }

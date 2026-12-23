@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <title>Offline — Instantatoz</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      max-width: 420px;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 24px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-size: 30px;
+      margin-bottom: 16px;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 800;
+      color: #1e3a8a;
+      margin: 0 0 8px;
+    }
+    h1 {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 8px;
+      color: #0f172a;
+    }
+    p {
+      font-size: 14px;
+      line-height: 1.55;
+      color: #475569;
+      margin: 0 0 14px;
+    }
+    .hi {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 13px;
+      color: #334155;
+      margin-bottom: 20px;
+    }
+    button {
+      width: 100%;
+      padding: 13px 20px;
+      border: 0;
+      border-radius: 14px;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:active {
+      background: #1e40af;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge" aria-hidden="true">📡</div>
+    <p class="brand">Instantatoz</p>
+    <h1>You are currently offline</h1>
+    <p>Please check your mobile data or Wi-Fi connection to book workers, view live OTPs, or check jobs.</p>
+    <div class="hi">
+      <strong>इंटरनेट कनेक्शन उपलब्ध नहीं है</strong><br />
+      कृपया अपना मोबाइल डेटा या वाई-फाई चालू करें और फिर नीचे Retry दबाएँ।
+    </div>
+    <button type="button" onclick="window.location.reload()">
+      Retry / पुनः प्रयास करें
+    </button>
+  </main>
+</body>
+</html>

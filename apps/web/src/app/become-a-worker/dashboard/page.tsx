@@ -49,10 +49,40 @@ import {
   LogOut,
   ExternalLink,
   Star,
+  EyeOff,
 } from 'lucide-react';
 import { geohashForLocation } from 'geofire-common';
 
 const APPROVED_WORKER_STATUSES = ['ACTIVE', 'APPROVED', 'VERIFIED'];
+const HIDDEN_JOBS_STORAGE_KEY = 'instantatoz_hidden_jobs_v1';
+const HIDDEN_JOB_TTL_MS = 24 * 60 * 60 * 1000;
+
+function readActiveHiddenJobs(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(HIDDEN_JOBS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const now = Date.now();
+    const cleaned: Record<string, number> = {};
+    let changed = false;
+    for (const [id, expiresAt] of Object.entries(parsed)) {
+      const ts = Number(expiresAt);
+      if (Number.isFinite(ts) && ts > now) {
+        cleaned[id] = ts;
+      } else {
+        changed = true;
+      }
+    }
+    if (changed) {
+      localStorage.setItem(HIDDEN_JOBS_STORAGE_KEY, JSON.stringify(cleaned));
+    }
+    return cleaned;
+  } catch {
+    return {};
+  }
+}
 
 interface WalletSummary {
   commissionPercent?: number;
@@ -210,6 +240,7 @@ function WorkerDashboardContent() {
   const [activeJob, setActiveJob] = useState<any>(null);
   const [activeJobPhone, setActiveJobPhone] = useState<string | null>(null);
   const [availableJobs, setAvailableJobs] = useState<any[]>([]);
+  const [hiddenJobsMap, setHiddenJobsMap] = useState<Record<string, number>>({});
   const [categoryFilterMode, setCategoryFilterMode] = useState<'matching' | 'all'>('matching');
   const [pendingRatingJobs, setPendingRatingJobs] = useState<any[]>([]);
   const [rateStarsByJob, setRateStarsByJob] = useState<Record<string, number>>({});
@@ -736,6 +767,36 @@ function WorkerDashboardContent() {
     }
   };
 
+  useEffect(() => {
+    setHiddenJobsMap(readActiveHiddenJobs());
+  }, []);
+
+  const hideOpenJob = useCallback((jobId: string) => {
+    setHiddenJobsMap((prev) => {
+      const now = Date.now();
+      const next: Record<string, number> = {};
+      for (const [id, exp] of Object.entries(prev)) {
+        if (exp > now) next[id] = exp;
+      }
+      next[jobId] = now + HIDDEN_JOB_TTL_MS;
+      try {
+        localStorage.setItem(HIDDEN_JOBS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage limits
+      }
+      return next;
+    });
+  }, []);
+
+  const resetHiddenJobs = useCallback(() => {
+    setHiddenJobsMap({});
+    try {
+      localStorage.removeItem(HIDDEN_JOBS_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const workerCoords = useMemo(
     () => lastLocation || parseLatLng(worker?.liveLocation),
     [lastLocation, worker?.liveLocation]
@@ -764,7 +825,13 @@ function WorkerDashboardContent() {
       };
     });
 
-    enriched.sort((a, b) => {
+    const visibleList = enriched.filter((j) => {
+      if (j._isOwnPost) return true;
+      const exp = hiddenJobsMap[j.id];
+      return !(exp && exp > Date.now());
+    });
+
+    visibleList.sort((a, b) => {
       if (a._distanceKm !== null && b._distanceKm !== null) {
         if (Math.abs(a._distanceKm - b._distanceKm) >= 0.2) return a._distanceKm - b._distanceKm;
       } else if (a._distanceKm !== null) {
@@ -775,8 +842,17 @@ function WorkerDashboardContent() {
       return getMillis(b.createdAt) - getMillis(a.createdAt);
     });
 
-    return enriched;
-  }, [availableJobs, categoryFilterMode, workerCategories, workerCoords]);
+    return visibleList;
+  }, [availableJobs, categoryFilterMode, workerCategories, workerCoords, hiddenJobsMap]);
+
+  const hiddenOpenJobsCount = useMemo(() => {
+    const now = Date.now();
+    return availableJobs.filter((j) => {
+      if (j._isOwnPost) return false;
+      const exp = hiddenJobsMap[j.id];
+      return Boolean(exp && exp > now);
+    }).length;
+  }, [availableJobs, hiddenJobsMap]);
 
   const handleAcceptJob = async (job: any) => {
     if (!worker || !job?.id) return;
@@ -1611,6 +1687,21 @@ function WorkerDashboardContent() {
                   </h2>
                   <p className="text-xs text-gray-500">
                     {t('Accept open customer requests near your area.', 'अपने क्षेत्र के पास मौजूद काम स्वीकार करें।')}
+                    {hiddenOpenJobsCount > 0 && (
+                      <>
+                        {' · '}
+                        <button
+                          type="button"
+                          onClick={resetHiddenJobs}
+                          className="text-blue-600 hover:underline font-semibold"
+                        >
+                          {t(
+                            `Show hidden jobs (${hiddenOpenJobsCount})`,
+                            `छिपाए गए काम दिखाएँ (${hiddenOpenJobsCount})`
+                          )}
+                        </button>
+                      </>
+                    )}
                   </p>
                 </div>
             <div className="inline-flex rounded-xl bg-gray-100 p-1 text-xs font-semibold">
@@ -1779,16 +1870,26 @@ function WorkerDashboardContent() {
                         </Link>
                       </div>
                     ) : (
-                      <button
-                        onClick={() => handleAcceptJob(job)}
-                        disabled={Boolean(activeJob) || busyAction === `accept_${job.id}`}
-                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 shrink-0 flex items-center justify-center gap-2"
-                      >
-                        {busyAction === `accept_${job.id}` && (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        )}
-                        {activeJob ? 'Finish Active Job' : 'Accept Job'}
-                      </button>
+                      <div className="flex flex-col gap-2 shrink-0">
+                        <button
+                          onClick={() => handleAcceptJob(job)}
+                          disabled={Boolean(activeJob) || busyAction === `accept_${job.id}`}
+                          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                        >
+                          {busyAction === `accept_${job.id}` && (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          )}
+                          {activeJob ? 'Finish Active Job' : 'Accept Job'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => hideOpenJob(job.id)}
+                          className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <EyeOff className="w-3.5 h-3.5" />
+                          {t('Hide / Ignore', 'छिपाएँ / Ignore')}
+                        </button>
+                      </div>
                     )}
                   </div>
                 );

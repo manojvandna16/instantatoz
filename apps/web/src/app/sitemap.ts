@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
-import { serviceCategories } from '@/config/site';
+import { serviceCategories, siteConfig } from '@/config/site';
 
-const BASE_URL = 'https://www.instantatoz.online';
+const BASE_URL = siteConfig.url;
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticPages = [

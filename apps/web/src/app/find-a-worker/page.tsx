@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, limit, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { serviceCategories, isCategoryDocBlocked } from '@/config/site';
 import { searchNearbyWorkers } from '@/app/actions/geo';
@@ -37,15 +37,15 @@ export default function FindWorkerMapPage() {
   const [dynamicCategories, setDynamicCategories] = useState<string[]>([]);
   const [blockedCategoryNames, setBlockedCategoryNames] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
-  const [radiusKm, setRadiusKm] = useState(1);
-  const [appliedRadiusKm, setAppliedRadiusKm] = useState(1);
+  const [radiusKm, setRadiusKm] = useState(5);
+  const [appliedRadiusKm, setAppliedRadiusKm] = useState(5);
   const [expandedFromKm, setExpandedFromKm] = useState<number | null>(null);
   const [liveRadar, setLiveRadar] = useState(true);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getDocs(collection(db, 'categories'))
+    getDocs(query(collection(db, 'categories'), limit(100)))
       .then((snap) => {
         const names: string[] = [];
         const blocked = new Set<string>();

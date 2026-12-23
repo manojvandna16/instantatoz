@@ -14,8 +14,8 @@ export interface MatchSettings {
 }
 
 export const DEFAULT_MATCH_SETTINGS: MatchSettings = {
-  matchRadiusKm: 1,
-  maxExpandRadiusKm: 5,
+  matchRadiusKm: 5,
+  maxExpandRadiusKm: 15,
   workerResponseTimeMin: 5,
   arrivalTimeLimitMin: 30,
   minRating: 3.5,
@@ -24,7 +24,7 @@ export const DEFAULT_MATCH_SETTINGS: MatchSettings = {
   gpsStaleMinutes: 30,
 };
 
-export const RADII_OPTIONS_KM = [1, 2, 3, 5, 10] as const;
+export const RADII_OPTIONS_KM = [1, 2, 3, 5, 10, 15] as const;
 
 export function normalizeMatchSettings(raw?: Record<string, any> | null): MatchSettings {
   const num = (v: any, fallback: number, min: number, max: number) => {

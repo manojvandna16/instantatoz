@@ -14,28 +14,36 @@ interface LanguageContextValue {
 const STORAGE_KEY = 'instantatoz_lang';
 
 const LanguageContext = createContext<LanguageContextValue>({
-  lang: 'en',
+  lang: 'hi',
   setLang: () => {},
   toggleLang: () => {},
-  t: (en) => en,
+  t: (_en, hi) => hi,
 });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<AppLang>('en');
+  const [lang, setLangState] = useState<AppLang>('hi');
 
   useEffect(() => {
+    let resolved: AppLang = 'hi';
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved === 'hi' || saved === 'en') {
+        resolved = saved;
         setLangState(saved);
       }
     } catch {
       // ignore storage access issues
     }
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = resolved;
+    }
   }, []);
 
   const setLang = (next: AppLang) => {
     setLangState(next);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = next;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {

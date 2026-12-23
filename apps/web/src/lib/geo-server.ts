@@ -137,7 +137,7 @@ export async function findNearbyWorkersCore(params: {
 
   const autoExpand = params.autoExpand === true;
   const maxQueryRadiusKm = autoExpand
-    ? Math.max(requestedRadiusKm, settings.maxExpandRadiusKm, 5)
+    ? Math.max(requestedRadiusKm, settings.maxExpandRadiusKm)
     : requestedRadiusKm;
 
   const docs = await queryBoundedOnlineWorkers(
@@ -261,8 +261,8 @@ export interface GeoDispatchSummary {
 
 /**
  * Smart geo-dispatch without scanning the full workers collection:
- * - Instant jobs with customer GPS: Wave 1 targets <= matchRadiusKm (default 1km) first.
- *   If 0 online workers are inside 1km, expands immediately to <= maxExpandRadiusKm (5km), then District fallback.
+ * - Instant jobs with customer GPS: Wave 1 targets <= matchRadiusKm (default 5km) first.
+ *   If 0 online workers are inside 5km, expands immediately to <= maxExpandRadiusKm (default 15km), then District fallback.
  * - Scheduled jobs or jobs without GPS: uses wider ring / district fallback cleanly.
  */
 export async function dispatchJobGeoNotifications(params: {
@@ -296,7 +296,7 @@ export async function dispatchJobGeoNotifications(params: {
   let closestDistLabel = '';
 
   if (coords) {
-    const expandKm = Math.max(settings.maxExpandRadiusKm, 5);
+    const expandKm = Math.max(settings.matchRadiusKm, settings.maxExpandRadiusKm);
     const docs = await queryBoundedOnlineWorkers(db, coords.lat, coords.lng, expandKm);
     const nowMs = Date.now();
     const extendedStaleMinutes = Math.max(settings.gpsStaleMinutes * 6, 180);

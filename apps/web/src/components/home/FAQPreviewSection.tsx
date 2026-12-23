@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
+import { siteConfig } from '@/config/site';
+import { fetchCmsFaqsClient, type CmsFaqItem } from '@/lib/faq-client';
 
 const faqs = [
   {
@@ -16,7 +18,7 @@ const faqs = [
   },
   {
     q: 'How does hourly billing work?',
-    a: 'Billing is based on: Hourly Rate × Number of Workers × Hours Worked = Service Amount. Platform charges and applicable taxes may also apply. All charges are clearly disclosed before payment.',
+    a: 'Customers pay Hourly Rate × Number of Workers × Hours upfront via Razorpay. No extra platform commission is added on top — platform commission is settled from the worker\'s share after End Work OTP verification.',
   },
   {
     q: 'How does OTP verification work?',
@@ -70,6 +72,24 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 }
 
 export function FAQPreviewSection() {
+  const [cmsFaqs, setCmsFaqs] = useState<CmsFaqItem[]>([]);
+
+  useEffect(() => {
+    fetchCmsFaqsClient().then(setCmsFaqs).catch(() => {});
+  }, []);
+
+  const mergedFaqs = (() => {
+    if (cmsFaqs.length === 0) return faqs;
+    const byQuestion = new Map(cmsFaqs.map((item) => [item.q.trim().toLowerCase(), item]));
+    const updatedStatic = faqs.map((item) => {
+      const override = byQuestion.get(item.q.trim().toLowerCase());
+      return override ? { q: item.q, a: override.a } : item;
+    });
+    const staticSet = new Set(faqs.map((item) => item.q.trim().toLowerCase()));
+    const extraCms = cmsFaqs.filter((item) => !staticSet.has(item.q.trim().toLowerCase()));
+    return [...extraCms, ...updatedStatic].slice(0, 8);
+  })();
+
   return (
     <section className="section-padding bg-white" id="faq">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -88,14 +108,18 @@ export function FAQPreviewSection() {
           </h2>
           <p className="text-gray-500 text-lg">
             Can&apos;t find your answer? Contact us at{' '}
-            <a href="mailto:support@instantatoz.online" className="text-blue-600 hover:underline">
-              support@instantatoz.online
+            <a href={`mailto:${siteConfig.supportEmail}`} className="text-blue-600 hover:underline">
+              {siteConfig.supportEmail}
+            </a>{' '}
+            or{' '}
+            <a href={`mailto:${siteConfig.alternateEmail}`} className="text-blue-600 hover:underline">
+              {siteConfig.alternateEmail}
             </a>
           </p>
         </motion.div>
 
         <div className="space-y-3">
-          {faqs.map((faq, index) => (
+          {mergedFaqs.map((faq, index) => (
             <motion.div
               key={faq.q}
               initial={{ opacity: 0, y: 16 }}

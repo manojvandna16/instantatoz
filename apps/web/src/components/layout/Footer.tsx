@@ -1,10 +1,17 @@
 import Link from 'next/link';
-import { Mail, MapPin, Clock } from 'lucide-react';
-import { siteConfig, footerLinks } from '@/config/site';
+import { Mail, MapPin, Clock, Phone, MessageCircle } from 'lucide-react';
+import {
+  siteConfig,
+  footerLinks,
+  getSupportPhoneHref,
+  getWhatsAppHelpHref,
+  getFormattedBusinessAddress,
+} from '@/config/site';
 import { PaymentBadges } from '@/components/common/PaymentBadges';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
+  const formattedAddress = getFormattedBusinessAddress();
 
   return (
     <footer className="bg-gray-950 text-gray-300">
@@ -26,20 +33,43 @@ export function Footer() {
 
             {/* Contact details */}
             <div className="space-y-2.5 text-sm">
-              <div className="flex items-center gap-2 text-gray-400">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-gray-400">
                 <Mail className="w-4 h-4 text-blue-400 flex-shrink-0" />
                 <a href={`mailto:${siteConfig.supportEmail}`} className="hover:text-blue-400 transition-colors">
                   {siteConfig.supportEmail}
                 </a>
+                <span className="text-gray-600">·</span>
+                <a href={`mailto:${siteConfig.alternateEmail}`} className="hover:text-blue-400 transition-colors">
+                  {siteConfig.alternateEmail}
+                </a>
               </div>
               <div className="flex items-center gap-2 text-gray-400">
-                <MapPin className="w-4 h-4 text-blue-400 flex-shrink-0" />
-                <span>India</span>
+                <Phone className="w-4 h-4 text-blue-400 flex-shrink-0" />
+                <a href={getSupportPhoneHref()} className="hover:text-blue-400 transition-colors">
+                  {siteConfig.contact.phone}
+                </a>
+                <span className="text-gray-600">·</span>
+                <a
+                  href={getWhatsAppHelpHref('Hello Instantatoz Support')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300 transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp
+                </a>
+              </div>
+              <div className="flex items-start gap-2 text-gray-400">
+                <MapPin className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />
+                <span>{formattedAddress}</span>
               </div>
               <div className="flex items-center gap-2 text-gray-400">
                 <Clock className="w-4 h-4 text-blue-400 flex-shrink-0" />
                 <span>{siteConfig.contact.workingHours}</span>
               </div>
+              <p className="text-xs text-gray-500 pt-1">
+                MSME Udyam: <span className="text-gray-400 font-mono">{siteConfig.business.udyamNumber}</span>
+              </p>
             </div>
 
             {/* Social links */}

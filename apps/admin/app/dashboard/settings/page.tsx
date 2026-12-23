@@ -8,8 +8,8 @@ import { Settings, Save, Percent, MapPin, Clock, Star, AlertTriangle, RefreshCw 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [commission, setCommission] = useState('15');
-  const [matchRadius, setMatchRadius] = useState('1');
-  const [maxExpandRadius, setMaxExpandRadius] = useState('5');
+  const [matchRadius, setMatchRadius] = useState('5');
+  const [maxExpandRadius, setMaxExpandRadius] = useState('15');
   const [gpsThrottleMeters, setGpsThrottleMeters] = useState('75');
   const [gpsThrottleSeconds, setGpsThrottleSeconds] = useState('45');
   const [gpsStaleMinutes, setGpsStaleMinutes] = useState('30');
@@ -59,8 +59,8 @@ export default function SettingsPage() {
       const commissionNum = Number(commission);
       await setDoc(doc(db, 'platformConfig', 'main'), {
         commission: commissionNum,
-        matchRadius: Number(matchRadius) || 1,
-        maxExpandRadius: Math.max(Number(matchRadius) || 1, Number(maxExpandRadius) || 5),
+        matchRadius: Number(matchRadius) || 5,
+        maxExpandRadius: Math.max(Number(matchRadius) || 5, Number(maxExpandRadius) || 15),
         gpsThrottleMeters: Math.max(25, Number(gpsThrottleMeters) || 75),
         gpsThrottleSeconds: Math.max(15, Number(gpsThrottleSeconds) || 45),
         gpsStaleMinutes: Math.max(5, Number(gpsStaleMinutes) || 30),

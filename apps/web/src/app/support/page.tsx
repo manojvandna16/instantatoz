@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { siteConfig } from '@/config/site';
+import { siteConfig, getSupportPhoneHref, getWhatsAppHelpHref } from '@/config/site';
 import { SupportForm } from '@/components/forms/SupportForm';
 
 export const metadata: Metadata = {
@@ -82,14 +82,41 @@ export default function SupportPage() {
             Support Centre
           </h1>
           <p className="text-gray-600 text-lg max-w-2xl mx-auto">
-            We are here to help. Choose a support category below or write to us directly at{' '}
+            We are here to help. Choose a support category below, call/WhatsApp us at{' '}
+            <a href={getSupportPhoneHref()} className="text-blue-600 font-medium hover:underline">
+              {siteConfig.contact.phone}
+            </a>
+            , or write to{' '}
             <a
               href={`mailto:${siteConfig.supportEmail}`}
               className="text-blue-600 font-medium hover:underline"
             >
               {siteConfig.supportEmail}
+            </a>{' '}
+            /{' '}
+            <a
+              href={`mailto:${siteConfig.alternateEmail}`}
+              className="text-blue-600 font-medium hover:underline"
+            >
+              {siteConfig.alternateEmail}
             </a>
           </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <a
+              href={getSupportPhoneHref()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+            >
+              Call {siteConfig.contact.phone}
+            </a>
+            <a
+              href={getWhatsAppHelpHref('Hello Instantatoz Support, I need help.')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+            >
+              WhatsApp Help
+            </a>
+          </div>
           <p className="mt-3 text-sm text-gray-500">
             Working hours: {siteConfig.contact.workingHours} &bull; Response time: 1–2 business days
           </p>

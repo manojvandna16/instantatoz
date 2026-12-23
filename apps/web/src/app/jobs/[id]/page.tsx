@@ -9,6 +9,8 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useLang } from '@/components/providers/LanguageProvider';
 import { formatScheduleLabel } from '@/lib/categories-client';
+import { RefundTrackerCard, type RefundStatusInfo } from '@/components/booking/RefundTrackerCard';
+import { SupportButtons } from '@/components/booking/SupportButtons';
 
 export default function JobDetailWebPage() {
   const params = useParams();
@@ -29,6 +31,7 @@ export default function JobDetailWebPage() {
   const [expandingSearch, setExpandingSearch] = useState(false);
   const [expandInfoMsg, setExpandInfoMsg] = useState('');
   const [secrets, setSecrets] = useState<{ otp?: string | null; endOtp?: string | null } | null>(null);
+  const [refundInfo, setRefundInfo] = useState<RefundStatusInfo | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -59,7 +62,7 @@ export default function JobDetailWebPage() {
   useEffect(() => {
     if (!user || !job?.id) return;
     if (job.customerId !== user.uid) return;
-    if (['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(job.status)) return;
+    if (job.status === 'COMPLETED') return;
     let cancelled = false;
     user
       .getIdToken()
@@ -73,13 +76,16 @@ export default function JobDetailWebPage() {
       .then((json) => {
         if (!cancelled && json?.success) {
           setSecrets({ otp: json.otp || null, endOtp: json.endOtp || null });
+          if (json.refundInfo) {
+            setRefundInfo(json.refundInfo as RefundStatusInfo);
+          }
         }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [user, job?.id, job?.customerId, job?.status]);
+  }, [user, job?.id, job?.customerId, job?.status, job?.paymentStatus]);
 
   // Live timer while job IN_PROGRESS
   useEffect(() => {
@@ -373,6 +379,16 @@ export default function JobDetailWebPage() {
           </div>
         )}
 
+        {/* Refund Status Tracker for Cancelled / Refunded Bookings */}
+        {isCustomer && (
+          <RefundTrackerCard
+            jobStatus={job.status}
+            paymentStatus={job.paymentStatus}
+            totalAmount={job.totalAmount}
+            refundInfo={refundInfo}
+          />
+        )}
+
         {/* Cancel Action */}
         {canCancel && (
           <button
@@ -477,6 +493,9 @@ export default function JobDetailWebPage() {
             </button>
           </form>
         )}
+
+        {/* Direct Call & WhatsApp Support */}
+        <SupportButtons jobId={job.jobNumber || job.id} />
       </div>
     </div>
   );

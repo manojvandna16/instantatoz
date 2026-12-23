@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
+import { siteConfig } from '@/config/site';
+import { fetchCmsFaqsClient, type CmsFaqItem } from '@/lib/faq-client';
 
 const faqs = [
   {
@@ -36,7 +38,7 @@ const faqs = [
       },
       {
         q: 'How does hourly billing work?',
-        a: 'Billing is based on: Hourly Rate × Number of Workers × Billable Hours = Service Amount. Platform fees (if any) and applicable taxes are added and disclosed before payment. The billable hours are recorded by a server-side timer, not the device clock.',
+        a: 'Customers pay exactly Hourly Rate × Number of Workers × Hours upfront via Razorpay. No extra platform commission is added on top of your booking total — platform commission is settled from the worker\'s share after End Work OTP verification.',
       },
       {
         q: 'How does OTP verification work?',
@@ -153,6 +155,22 @@ const faqSchema = {
 };
 
 export default function FAQPage() {
+  const [cmsFaqs, setCmsFaqs] = useState<CmsFaqItem[]>([]);
+
+  useEffect(() => {
+    fetchCmsFaqsClient().then(setCmsFaqs).catch(() => {});
+  }, []);
+
+  const staticQuestions = new Set(
+    faqs.flatMap((cat) => cat.items.map((item) => item.q.trim().toLowerCase()))
+  );
+  const customCmsFaqs = cmsFaqs.filter(
+    (item) => !staticQuestions.has(item.q.trim().toLowerCase())
+  );
+  const cmsByQuestion = new Map(
+    cmsFaqs.map((item) => [item.q.trim().toLowerCase(), item.a])
+  );
+
   return (
     <div className="pt-24 pb-20">
       {/* JSON-LD */}
@@ -172,14 +190,28 @@ export default function FAQPage() {
           </h1>
           <p className="text-gray-600 text-lg">
             Can&apos;t find your answer?{' '}
-            <a href="mailto:support@instantatoz.online" className="text-blue-600 hover:underline font-medium">
-              Email our support team
+            <a href={`mailto:${siteConfig.supportEmail}`} className="text-blue-600 hover:underline font-medium">
+              Email our support team ({siteConfig.supportEmail})
             </a>
           </p>
         </div>
       </div>
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        {customCmsFaqs.length > 0 && (
+          <div className="mb-10">
+            <h2 className="font-jakarta font-bold text-xl text-gray-900 mb-4 flex items-center gap-2">
+              <span className="w-1 h-6 bg-emerald-600 rounded-full inline-block" />
+              Platform Announcements &amp; FAQs
+            </h2>
+            <div className="space-y-2">
+              {customCmsFaqs.map((item) => (
+                <FAQItem key={item.id || item.q} q={item.q} a={item.a} />
+              ))}
+            </div>
+          </div>
+        )}
+
         {faqs.map((cat) => (
           <div key={cat.category} className="mb-10">
             <h2 className="font-jakarta font-bold text-xl text-gray-900 mb-4 flex items-center gap-2">
@@ -188,7 +220,11 @@ export default function FAQPage() {
             </h2>
             <div className="space-y-2">
               {cat.items.map((item) => (
-                <FAQItem key={item.q} q={item.q} a={item.a} />
+                <FAQItem
+                  key={item.q}
+                  q={item.q}
+                  a={cmsByQuestion.get(item.q.trim().toLowerCase()) || item.a}
+                />
               ))}
             </div>
           </div>

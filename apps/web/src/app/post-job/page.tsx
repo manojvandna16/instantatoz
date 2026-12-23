@@ -22,6 +22,7 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useLang } from '@/components/providers/LanguageProvider';
+import { SafePaymentLockCard } from '@/components/booking/SafePaymentLockCard';
 import {
   UTTARAKHAND_BLOCKS,
   fetchActiveCategoriesClient,
@@ -917,6 +918,8 @@ function PostJobContent() {
                 {totalAmount}
               </div>
             </div>
+
+            <SafePaymentLockCard />
 
             <div className="flex gap-2.5">
               <button

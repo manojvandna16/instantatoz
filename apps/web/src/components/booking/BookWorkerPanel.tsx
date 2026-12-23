@@ -7,6 +7,7 @@ import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { MapPin, Clock, IndianRupee, CheckCircle2, Loader2, AlertCircle, Lock, Zap, Calendar } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { db } from '@/lib/firebase';
+import { SafePaymentLockCard } from './SafePaymentLockCard';
 import {
   getCategoryWorkPresets,
   getLocalIsoDate,
@@ -543,6 +544,8 @@ export function BookWorkerPanel({ worker, defaultOpen = false }: BookWorkerPanel
                   {totalAmount}
                 </div>
               </div>
+
+              <SafePaymentLockCard />
 
               <button
                 type="submit"

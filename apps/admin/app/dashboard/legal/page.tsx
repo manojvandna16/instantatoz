@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, query, limit } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { Edit3, Save, X, Check, RefreshCw } from 'lucide-react';
 
@@ -9,26 +9,50 @@ const DEFAULT_DOCS = [
   {
     id: 'privacy_policy',
     title: 'Privacy Policy',
-    lastUpdated: '2026-12-16',
-    version: '2.0',
+    lastUpdated: '2026-12-23',
+    version: '2.1',
     summary: 'Describes how Instantatoz collects, uses, and protects user data.',
-    content: `PRIVACY POLICY — Instantatoz\n\nLast Updated: December 16, 2026\n\n1. INFORMATION WE COLLECT\nWe collect information you provide when signing in via Google Sign-In (name, email, phone), location data for service matching, payment information (processed securely by Razorpay), and usage data.\n\n2. HOW WE USE YOUR INFORMATION\nTo match customers with nearby service workers, to process payments, to send service notifications, and to improve our platform.\n\n3. DATA SHARING\nWe do not sell your personal data. We share data with service workers only for job fulfillment, and with Razorpay for payment processing.\n\n4. DATA SECURITY\nAll data is stored on Firebase (Google Cloud) with encryption at rest and in transit.\n\n5. YOUR RIGHTS\nYou may request deletion of your account and data by contacting support@instantatoz.online.`,
+    content: `PRIVACY POLICY — Instantatoz\n\nLast Updated: December 23, 2026\n\n1. INFORMATION WE COLLECT\nWe collect information you provide when signing in via Google Sign-In (name, email, phone), GPS location data for matching and navigation, live Selfie at worker onboarding, payment information processed securely by Razorpay, and usage data.\n\n2. HOW WE USE YOUR INFORMATION\nTo match customers with nearby verified service workers, process upfront prepaid Razorpay bookings, send service/OTP alerts, and improve our platform.\n\n3. DATA SHARING\nWe do not sell personal data. Job contact details are shared only with the assigned worker/customer and payment details with Razorpay.\n\n4. DATA SECURITY\nAll data is stored on Firebase (Google Cloud) and Supabase Storage with strict access rules and OTP isolation.\n\n5. YOUR RIGHTS\nRequest account or data deletion anytime at support@instantatoz.online or /delete-account.`,
+  },
+  {
+    id: 'payment_policy',
+    title: 'Payment Policy',
+    lastUpdated: '2026-12-23',
+    version: '2.1',
+    summary: 'Prepaid Razorpay capture, OTP lock release, commission deduction & refund timelines.',
+    content: `PAYMENT POLICY — Instantatoz\n\nLast Updated: December 23, 2026\n\n1. PREPAID BOOKING PRICING\nCustomers pay exactly hourlyRate × estimatedHours × requiredWorkers upfront via Razorpay (UPI, Cards, Net Banking, Wallets). No extra platform commission is added on top of the customer total.\n\n2. SAFE PAYMENT LOCK & WORKER RELEASE\nFunds are captured upfront via Razorpay, held safely by Instantatoz, and released to the worker's withdrawable balance only after the customer shares the End Work OTP upon completion.\n\n3. PLATFORM COMMISSION\nPlatform commission is deducted from the worker's gross share upon completion and displayed clearly in the Worker Dashboard.\n\n4. FULL REFUND RULES\nIf no worker is assigned or if the customer cancels before Start Work OTP is verified, a 100% refund is initiated automatically and settles in the original payment method within 5–7 business days.`,
+  },
+  {
+    id: 'user_terms',
+    title: 'User Terms',
+    lastUpdated: '2026-12-23',
+    version: '2.1',
+    summary: 'Customer terms covering prepaid Razorpay booking, OTP safety & cancellation.',
+    content: `USER TERMS — Instantatoz\n\nLast Updated: December 23, 2026\n\n1. BOOKING & PRICING\nCustomers review the exact prepaid total (hourlyRate × estimatedHours × requiredWorkers) before confirming payment on Razorpay. No platform commission is added on top of the customer total.\n\n2. SAFE PAYMENT LOCK\nPrepaid funds are held safely by Instantatoz and released to the worker only after End Work OTP verification.\n\n3. CANCELLATIONS & REFUNDS\nCustomers receive a 100% full refund if no worker is assigned or when cancelling before Start Work OTP is verified. Refunds settle within 5–7 business days after Razorpay initiation.\n\n4. PROHIBITED CONDUCT\nDirect off-platform cash bypass, fake bookings, or harassment may lead to account suspension.`,
+  },
+  {
+    id: 'grievance_redressal',
+    title: 'Grievance Redressal',
+    lastUpdated: '2026-12-23',
+    version: '2.1',
+    summary: 'IT Rules 2021 grievance officer contact & 30-day resolution process.',
+    content: `GRIEVANCE REDRESSAL — Instantatoz\n\nLast Updated: December 23, 2026\n\n1. SCOPE\nCovers complaints regarding bookings, payments, refunds, worker/customer conduct, or data privacy.\n\n2. HOW TO FILE A GRIEVANCE\nEmail support@instantatoz.online with subject "Formal Grievance", your registered phone/email, Job ID, Razorpay Transaction ID, and description.\n\n3. TIMELINE\nValid grievances are acknowledged within 24–48 hours and resolved within 30 calendar days under applicable Indian law.`,
   },
   {
     id: 'terms_of_service',
     title: 'Terms of Service',
-    lastUpdated: '2026-12-16',
-    version: '2.0',
+    lastUpdated: '2026-12-23',
+    version: '2.1',
     summary: 'Rules governing the use of the Instantatoz platform.',
-    content: `TERMS OF SERVICE — Instantatoz\n\nLast Updated: December 16, 2026\n\n1. ACCEPTANCE\nBy using Instantatoz, you agree to these terms.\n\n2. ELIGIBILITY\nUsers must be 18+ years old. Workers must pass verification.\n\n3. SERVICES\nInstantatoz provides a platform to connect customers with local service workers. We do not employ workers directly.\n\n4. PAYMENTS\nAll payments are processed via Razorpay. Platform charges a commission on each transaction.\n\n5. CANCELLATION\nCustomers may cancel before Start Work OTP for a full refund. Repeated cancellations may limit access.\n\n6. PROHIBITED CONDUCT\nMisuse of the platform, fraudulent reviews, or harassment will result in account termination.\n\n7. LIMITATION OF LIABILITY\nInstantatoz is not liable for the quality of services provided by independent workers.`,
+    content: `TERMS OF SERVICE — Instantatoz\n\nLast Updated: December 23, 2026\n\n1. ACCEPTANCE\nBy using Instantatoz, you agree to these terms.\n\n2. ELIGIBILITY\nUsers must be 18+ years old. Workers must pass verification.\n\n3. SERVICES\nInstantatoz provides a platform to connect customers with local service workers. We do not employ workers directly.\n\n4. PAYMENTS\nAll bookings are prepaid upfront via Razorpay. Commission is deducted from the worker's share upon End Work OTP completion.\n\n5. CANCELLATION\nCustomers receive a 100% refund when cancelling before Start Work OTP (or if unassigned), settled in 5–7 business days.\n\n6. PROHIBITED CONDUCT\nMisuse of the platform, fraudulent reviews, or harassment will result in account termination.\n\n7. LIMITATION OF LIABILITY\nInstantatoz is not liable for the quality of services provided by independent workers.`,
   },
   {
     id: 'worker_agreement',
     title: 'Worker Agreement',
-    lastUpdated: '2026-12-16',
-    version: '2.0',
+    lastUpdated: '2026-12-23',
+    version: '2.1',
     summary: 'Terms for service workers registered on the platform.',
-    content: `WORKER AGREEMENT — Instantatoz\n\nLast Updated: December 16, 2026\n\n1. INDEPENDENT CONTRACTOR\nWorkers are independent contractors, not employees of Instantatoz.\n\n2. VERIFICATION\nWorkers must pass document & admin interview verification before accepting jobs.\n\n3. SERVICE STANDARDS\nWorkers are expected to maintain professional conduct, arrive on time, and complete jobs as described.\n\n4. PAYMENT\nEarnings are credited after job completion minus platform commission.\n\n5. RATING SYSTEM\nWorkers must maintain a good rating to remain active on the platform.`,
+    content: `WORKER AGREEMENT — Instantatoz\n\nLast Updated: December 23, 2026\n\n1. INDEPENDENT CONTRACTOR\nWorkers are independent contractors, not employees of Instantatoz.\n\n2. VERIFICATION\nWorkers submit 1 live selfie online and bring original Govt ID & category proofs for in-person verification.\n\n3. SERVICE STANDARDS\nWorkers are expected to arrive on time, verify Start/End Work OTPs in the app, and maintain professional conduct.\n\n4. PAYMENT\nNet earnings (gross amount minus platform commission) are credited to the worker wallet after End Work OTP verification.\n\n5. RATING SYSTEM\nWorkers must maintain good customer ratings to stay active on the platform.`,
   },
 ];
 
@@ -55,7 +79,7 @@ export default function LegalPage() {
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const unsub = onSnapshot(collection(db, 'legal_documents'), (snap) => {
+    const unsub = onSnapshot(query(collection(db, 'legal_documents'), limit(30)), (snap) => {
       if (snap.empty) {
         setDocs(DEFAULT_DOCS);
       } else {

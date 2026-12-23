@@ -63,11 +63,40 @@ export async function GET(
         ? (secretsData.customerPhone ?? jobData.customerPhone ?? null)
         : null;
 
+    let refundInfo: Record<string, any> | null = null;
+    const payStatusUpper = String(jobData.paymentStatus || '').toUpperCase();
+    const jobStatusUpper = String(jobData.status || '').toUpperCase();
+    if (
+      (isCustomer || isAdmin) &&
+      (['CANCELLED', 'REFUNDED'].includes(jobStatusUpper) ||
+        ['REFUND_PENDING', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(payStatusUpper) ||
+        Number(jobData.refundedAmount || 0) > 0)
+    ) {
+      const refundSnap = await db
+        .collection('refunds')
+        .where('jobId', '==', jobId)
+        .limit(3)
+        .get();
+      if (!refundSnap.empty) {
+        const bestDoc = refundSnap.docs[0].data() || {};
+        refundInfo = {
+          status: bestDoc.status || 'PENDING',
+          razorpayStatus: bestDoc.razorpayStatus || null,
+          refundAmount: bestDoc.refundAmount ?? jobData.refundedAmount ?? jobData.totalAmount ?? 0,
+          razorpayRefundId: bestDoc.razorpayRefundId || null,
+          initiatedAt: bestDoc.initiatedAt?.toDate?.()?.toISOString?.() ?? null,
+          processedAt: bestDoc.processedAt?.toDate?.()?.toISOString?.() ?? null,
+          failureReason: bestDoc.failureReason || null,
+        };
+      }
+    }
+
     return NextResponse.json({
       success: true,
       otp,
       endOtp,
       customerPhone,
+      refundInfo,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load job secrets';

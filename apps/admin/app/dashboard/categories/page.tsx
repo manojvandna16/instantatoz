@@ -6,6 +6,7 @@ import {
   onSnapshot,
   query,
   orderBy,
+  limit,
   doc,
   updateDoc,
   addDoc,
@@ -129,7 +130,7 @@ export default function CategoriesPage() {
   useEffect(() => {
     const db = getFirebaseDb();
     const unsubCats = onSnapshot(
-      collection(db, 'categories'),
+      query(collection(db, 'categories'), limit(100)),
       (snap) => {
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Category));
         list.sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999) || a.name.localeCompare(b.name));
@@ -139,7 +140,7 @@ export default function CategoriesPage() {
       () => setLoading(false)
     );
 
-    const unsubAreas = onSnapshot(collection(db, 'service_areas'), (snap) => {
+    const unsubAreas = onSnapshot(query(collection(db, 'service_areas'), limit(200)), (snap) => {
       setServiceAreas(
         snap.docs.map((d) => {
           const data = d.data();

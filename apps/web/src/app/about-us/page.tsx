@@ -1,13 +1,21 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { getCmsContentSection } from '@/lib/cms-server';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'About Us | Instantatoz',
   description:
-    'Learn about Instantatoz — an Indian technology platform being developed to connect customers who need short-term workers with flexible service providers nearby.',
+    'Learn about Instantatoz — an Indian technology platform connecting customers who need short-term workers with verified local service providers in Uttarkashi & across India.',
+  alternates: {
+    canonical: '/about-us',
+  },
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const cmsAbout = await getCmsContentSection('about');
+
   return (
     <div className="pt-24 pb-20">
       {/* Hero */}
@@ -20,7 +28,8 @@ export default function AboutPage() {
             Building the Future of Flexible Work in India
           </h1>
           <p className="text-gray-600 text-lg max-w-2xl mx-auto">
-            Instantatoz is an Indian technology platform being developed to make short-term and hourly local services more accessible, transparent, and reliable.
+            {cmsAbout ||
+              'Instantatoz is an Indian technology platform making short-term and hourly local services more accessible, transparent, and reliable.'}
           </p>
         </div>
       </div>
@@ -31,17 +40,23 @@ export default function AboutPage() {
           <div>
             <h2 className="font-jakarta text-3xl font-bold text-gray-900 mb-5">Our Vision</h2>
             <div className="space-y-4 text-gray-600 leading-relaxed">
+              {cmsAbout ? (
+                <p className="whitespace-pre-line">{cmsAbout}</p>
+              ) : (
+                <>
+                  <p>
+                    Instantatoz is an Indian technology platform designed to bring convenience,
+                    transparency, and reliability to the short-term and hourly local services sector.
+                  </p>
+                  <p>
+                    Our vision is to create a trusted bridge between people who need temporary assistance
+                    and local workers looking for flexible, location-based opportunities — without long-term commitments on either side.
+                  </p>
+                </>
+              )}
               <p>
-                Instantatoz is being developed as an Indian technology platform designed to bring convenience,
-                transparency, and reliability to the short-term and hourly local services sector.
-              </p>
-              <p>
-                The long-term vision is to create a trusted bridge between people who need temporary assistance
-                and workers looking for flexible, location-based opportunities — without long-term commitments on either side.
-              </p>
-              <p>
-                We believe in fair, transparent dealings. Customers should know exactly what they are paying for.
-                Workers should know exactly how much they will earn and for how many hours.
+                We believe in fair, transparent dealings. Customers know the exact hourly price upfront with OTP protection,
+                and workers know their exact earnings and payouts before accepting a job.
               </p>
             </div>
           </div>

@@ -15,7 +15,7 @@ export default function LiveOperationsPage() {
   const [activeJobs, setActiveJobs] = useState<any[]>([]);
   const [onlineWorkers, setOnlineWorkers] = useState<Worker[]>([]);
   const [disputedJobs, setDisputedJobs] = useState<any[]>([]);
-  const [matchCfg, setMatchCfg] = useState({ matchRadius: 1, maxExpandRadius: 5, arrivalTimeLimit: 30, gpsStaleMinutes: 30 });
+  const [matchCfg, setMatchCfg] = useState({ matchRadius: 5, maxExpandRadius: 15, arrivalTimeLimit: 30, gpsStaleMinutes: 30 });
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
   useEffect(() => {
@@ -26,8 +26,8 @@ export default function LiveOperationsPage() {
       if (snap.exists()) {
         const d = snap.data();
         setMatchCfg({
-          matchRadius: Number(d.matchRadius) || 1,
-          maxExpandRadius: Number(d.maxExpandRadius) || 5,
+          matchRadius: Number(d.matchRadius) || 5,
+          maxExpandRadius: Number(d.maxExpandRadius) || 15,
           arrivalTimeLimit: Number(d.arrivalTimeLimit) || 30,
           gpsStaleMinutes: Number(d.gpsStaleMinutes) || 30,
         });

@@ -33,8 +33,8 @@ export async function GET(
 
     const job = jobSnap.data()!;
     const cfg = cfgSnap.exists ? cfgSnap.data()! : {};
-    const primaryKm = Number(cfg.matchRadius) > 0 ? Number(cfg.matchRadius) : 1;
-    const maxExpandKm = Math.max(Number(cfg.maxExpandRadius) || 5, 10);
+    const primaryKm = Number(cfg.matchRadius) > 0 ? Number(cfg.matchRadius) : 5;
+    const maxExpandKm = Math.max(primaryKm, Number(cfg.maxExpandRadius) || 15);
     const staleMin = Number(cfg.gpsStaleMinutes) > 0 ? Number(cfg.gpsStaleMinutes) : 30;
 
     const jobCoords = parseLatLng(job.location || job);

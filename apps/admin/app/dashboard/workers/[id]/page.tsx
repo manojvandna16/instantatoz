@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, collection, getDocs, query, limit } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { CheckCircle, XCircle, MapPin, Briefcase, User, ArrowLeft, Loader2, Ban, Info, Save, Star, IndianRupee, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
@@ -35,7 +35,7 @@ export default function WorkerDetailPage() {
         const db = getFirebaseDb();
         const [snapshot, catsSnap] = await Promise.all([
           getDoc(doc(db, 'workers', workerId)),
-          getDocs(collection(db, 'categories')),
+          getDocs(query(collection(db, 'categories'), limit(100))),
         ]);
 
         const catNames = catsSnap.docs

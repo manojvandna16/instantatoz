@@ -15,6 +15,9 @@ export const metadata: Metadata = {
   title: `${siteConfig.name} — ${siteConfig.tagline}`,
   description:
     'Book verified local workers for short-term and hourly tasks through Instantatoz — India\'s on-demand hourly workforce marketplace.',
+  alternates: {
+    canonical: '/',
+  },
   openGraph: {
     title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description:
