@@ -53,12 +53,17 @@ export interface ServiceArea {
 // ─── Worker ──────────────────────────────────────────────────────────────────
 export type WorkerVerificationStatus =
   | 'PENDING'
+  | 'ACTIVE'
   | 'APPROVED'
+  | 'VERIFIED'
   | 'REJECTED'
+  | 'NEEDS_MORE_INFO'
+  | 'MORE_INFO_REQUIRED'
   | 'SUSPENDED';
 
 export type WorkerRuntimeStatus =
   | 'ONLINE'
+  | 'AVAILABLE'
   | 'OFFLINE'
   | 'BUSY'
   | 'ON_JOB';
@@ -69,6 +74,7 @@ export interface Worker {
   phone: string;
   email?: string;
   status?: string;
+  isOnline?: boolean;
   category: string;
   subcategory?: string;
   experience?: string;
@@ -97,29 +103,56 @@ export interface WorkerDocument {
 
 // ─── Job ─────────────────────────────────────────────────────────────────────
 export type JobStatus =
+  | 'PENDING'
+  | 'PAYMENT_PENDING'
   | 'BROADCASTING'
+  | 'SEARCHING'
+  | 'FINDING_WORKERS'
   | 'ACCEPTED'
+  | 'WORKER_ASSIGNED'
+  | 'FULLY_ASSIGNED'
+  | 'WORKER_ARRIVING'
+  | 'WORKER_ARRIVED'
+  | 'OTP_VERIFIED'
   | 'IN_PROGRESS'
   | 'AWAITING_PAYMENT'
   | 'COMPLETED'
   | 'CANCELLED'
-  | 'DISPUTED';
+  | 'DISPUTED'
+  | 'NEEDS_RESOLUTION'
+  | 'REFUNDED';
 
 export interface Job {
   id: string;
-  userId: string;
-  userName: string;
-  userPhone: string;
+  jobNumber?: string;
+  userId?: string;
+  userName?: string;
+  userPhone?: string;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
   category: string;
   subcategory?: string;
+  description?: string;
+  address?: string;
   location: LocationHierarchy & { address: string };
-  requestedWorkers: number;
-  assignedWorkers: string[];
-  expectedHours: number;
+  requestedWorkers?: number;
+  requiredWorkers?: number;
+  assignedWorkers?: string[];
+  assignedWorkerIds?: string[];
+  expectedHours?: number;
+  estimatedHours?: number;
   hourlyRate: number;
-  estimatedAmount: number;
+  estimatedAmount?: number;
+  totalAmount?: number;
   finalAmount?: number;
   status: JobStatus;
+  scheduleType?: 'INSTANT' | 'SCHEDULED';
+  scheduleDayKey?: string;
+  scheduledDate?: string | null;
+  scheduledTime?: string | null;
+  scheduledAt?: string | null;
+  scheduleLabel?: string | null;
   createdAt: string;
   acceptedAt?: string;
   startedAt?: string;
@@ -147,10 +180,15 @@ export type PaymentStatus =
 export interface Payment {
   id: string;
   jobId: string;
-  userId: string;
+  jobNumber?: string;
+  userId?: string;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
   grossAmount: number;
   gatewayName: string;
   gatewayTransactionId: string;
+  razorpayOrderId?: string;
   status: PaymentStatus;
   gatewayFee?: number;
   platformCommission: number;

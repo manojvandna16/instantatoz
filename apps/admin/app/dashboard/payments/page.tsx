@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
-import { Search, CreditCard, TrendingUp, TrendingDown, X, FileText, Smartphone, Building, ShieldCheck, Calendar, IndianRupee } from 'lucide-react';
+import { Search, CreditCard, TrendingUp, TrendingDown, X, FileText, Smartphone, Building, ShieldCheck, Calendar, IndianRupee, RotateCcw } from 'lucide-react';
 import type { Payment } from '@/types';
 import { clsx } from 'clsx';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 const PAYMENT_STATUS_STYLES: Record<string, string> = {
   CREATED: 'bg-gray-500/20 text-gray-400',
@@ -51,16 +52,25 @@ export default function PaymentsPage() {
   const [rzpDetails, setRzpDetails] = useState<any>(null);
   const [rzpLoading, setRzpLoading] = useState(false);
   const [rzpError, setRzpError] = useState<string | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refunding, setRefunding] = useState(false);
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'payments'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'payments'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setPayments(snap.docs.map(d => ({ id: d.id, ...d.data() } as Payment)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Payment));
+      list.sort((a: any, b: any) => {
+        const ms = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(v || '') || 0);
+        return ms(b.createdAt) - ms(a.createdAt);
+      });
+      setPayments(list);
       setLoading(false);
-    });
+    }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   const filtered = payments.filter(p => {
     const matchSearch = !search || p.id.includes(search) || p.gatewayTransactionId?.includes(search);
@@ -80,6 +90,8 @@ export default function PaymentsPage() {
     setSelectedPayment(payment);
     setRzpDetails(null);
     setRzpError(null);
+    setRefundAmount(String(Math.max(0, (payment.grossAmount || 0) - (payment.refundAmount || 0))));
+    setRefundReason('');
 
     // Don't fetch for mock payments
     if (isMock(payment)) {
@@ -210,6 +222,13 @@ export default function PaymentsPage() {
             </tbody>
           </table>
         </div>
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={payments.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="payments"
+        />
       </div>
 
       {/* Payment Detail Modal Sidebar */}
@@ -287,7 +306,9 @@ export default function PaymentsPage() {
                     </div>
                   </div>
                   <div>
-                    <p className="text-xs text-gray-500">Platform Commission (10%)</p>
+                    <p className="text-xs text-gray-500">
+                      Platform Commission ({selectedPayment.grossAmount > 0 ? `${Math.round(((selectedPayment.platformCommission || 0) / selectedPayment.grossAmount) * 100)}%` : '—'})
+                    </p>
                     <p className="text-sm text-blue-400 mt-0.5">₹{(selectedPayment.platformCommission || 0).toLocaleString('en-IN')}</p>
                   </div>
                   <div>
@@ -308,6 +329,70 @@ export default function PaymentsPage() {
                   </div>
                 </div>
               </section>
+
+              {/* Quick Refund Action */}
+              {['CAPTURED', 'PARTIALLY_REFUNDED'].includes(selectedPayment.status) && (
+                <section className="bg-red-500/5 border border-red-500/20 rounded-xl p-4 space-y-3">
+                  <h3 className="text-xs font-semibold text-red-400 uppercase tracking-wider flex items-center gap-2">
+                    <RotateCcw className="w-4 h-4" /> Quick Razorpay Refund
+                  </h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] text-gray-400 block mb-1">Amount (₹)</label>
+                      <input
+                        type="number"
+                        value={refundAmount}
+                        onChange={e => setRefundAmount(e.target.value)}
+                        min="1"
+                        max={selectedPayment.grossAmount}
+                        className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-gray-400 block mb-1">Reason *</label>
+                      <input
+                        value={refundReason}
+                        onChange={e => setRefundReason(e.target.value)}
+                        placeholder="Cancellation / dispute..."
+                        className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    disabled={refunding}
+                    onClick={async () => {
+                      const amt = parseFloat(refundAmount);
+                      if (!amt || amt <= 0) { alert('Enter a valid refund amount'); return; }
+                      if (!refundReason.trim()) { alert('Please enter a refund reason'); return; }
+                      if (!confirm(`Issue ₹${amt} refund for ${selectedPayment.gatewayTransactionId || selectedPayment.id}?`)) return;
+                      setRefunding(true);
+                      try {
+                        const res = await fetch('/api/finance/refunds', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            paymentId: selectedPayment.gatewayTransactionId || selectedPayment.id,
+                            refundAmount: amt,
+                            reason: refundReason.trim(),
+                            jobId: selectedPayment.jobId,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || 'Refund failed');
+                        alert('Refund initiated successfully!');
+                        setSelectedPayment(null);
+                      } catch (e: any) {
+                        alert(e.message);
+                      } finally {
+                        setRefunding(false);
+                      }
+                    }}
+                    className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold py-2.5 rounded-lg transition-colors"
+                  >
+                    {refunding ? 'Processing Refund...' : 'Issue Refund Now'}
+                  </button>
+                </section>
+              )}
 
               {/* Razorpay Transaction Details */}
               {!isMock(selectedPayment) && (

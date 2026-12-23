@@ -33,19 +33,19 @@ export default function HowItWorksPage() {
           </h2>
           <div className="space-y-5 max-w-3xl mx-auto">
             {[
-              { step: 1, title: 'Log In / Register', desc: 'Open the Instantatoz User App, enter your mobile number and verify with OTP.', icon: '📱' },
+              { step: 1, title: 'Sign In with Google', desc: 'Open Instantatoz WebApp (instantatoz.online), tap Login, and sign in instantly with your Google account — no SMS wait.', icon: '🔑' },
               { step: 2, title: 'Allow Location', desc: 'Grant location permission so the app can find workers near you. Your location is used only for job matching.', icon: '📍' },
-              { step: 3, title: 'Select Service Category', desc: 'Choose from 12+ main categories and relevant subcategories that match your requirement.', icon: '🗂️' },
+              { step: 3, title: 'Select Service Category', desc: 'Choose from 13+ live categories (including Pandit, Skilled Services, Cleaning & more) that match your need.', icon: '🗂️' },
               { step: 4, title: 'Enter Job Details', desc: 'Specify: number of workers needed, expected hours, preferred start time, job address, and a brief description.', icon: '📋' },
               { step: 5, title: 'Review Estimated Cost', desc: 'The app shows an estimated cost based on the category rate, hours, and number of workers. Review before confirming.', icon: '💰' },
-              { step: 6, title: 'Confirm & Post Job', desc: 'Confirm the job. The system immediately searches for eligible workers within the configured radius.', icon: '✅' },
-              { step: 7, title: 'Workers Are Notified', desc: 'Nearby verified workers with the correct category and skills receive a job notification with key details.', icon: '🔔' },
-              { step: 8, title: 'Worker Accepts', desc: 'A worker accepts the job. You are notified. The worker navigates to your location.', icon: '👷' },
-              { step: 9, title: 'Worker Arrives', desc: 'The worker arrives at your location. You can track their arrival status in the app.', icon: '🗺️' },
-              { step: 10, title: 'OTP Verification', desc: 'The app generates a work-start OTP. Share it with the worker. After OTP entry, the server-side work timer begins.', icon: '🔐' },
-              { step: 11, title: 'Work in Progress', desc: 'The work is performed. The timer runs on the server, not the device, preventing manipulation.', icon: '⏱️' },
-              { step: 12, title: 'Work Completed & Payment', desc: 'Mark work as complete. The final bill is calculated based on actual billable hours. Proceed to payment.', icon: '💳' },
-              { step: 13, title: 'Rate the Worker', desc: 'Rate the worker and leave a review to help maintain quality and accountability on the platform.', icon: '⭐' },
+              { step: 6, title: 'Pay & Confirm Booking', desc: 'Confirm via Razorpay checkout. The system immediately alerts eligible online workers within 1 km (with automatic expansion if needed).', icon: '✅' },
+              { step: 7, title: 'Workers Are Notified', desc: 'Nearby verified workers receive an instant notification with category details, distance, and Instant/Scheduled timing.', icon: '🔔' },
+              { step: 8, title: 'Worker Accepts', desc: 'A worker accepts the job. You are notified, and the worker opens Google Maps driving directions straight to your pin.', icon: '👷' },
+              { step: 9, title: 'Worker Arrives', desc: 'The worker arrives at your location and marks arrival in the app.', icon: '🗺️' },
+              { step: 10, title: 'Start OTP Verification', desc: 'Your booking screen displays a 4-digit Start OTP. Share it with the worker on arrival to begin the server-side timer.', icon: '🔐' },
+              { step: 11, title: 'Work in Progress', desc: 'The live timer runs on the server and both parties can track elapsed duration transparently.', icon: '⏱️' },
+              { step: 12, title: 'End OTP & Completion', desc: 'When finished, share the 4-digit End OTP so the job closes cleanly and earnings credit to the worker wallet.', icon: '💳' },
+              { step: 13, title: 'Rate the Experience', desc: 'Customers and workers can both rate each other to maintain quality and accountability.', icon: '⭐' },
             ].map((item) => (
               <div key={item.step} className="flex items-start gap-5">
                 <div className="flex flex-col items-center flex-shrink-0">
@@ -73,7 +73,7 @@ export default function HowItWorksPage() {
           </h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
-              { step: 1, title: 'Register via OTP', desc: 'Install the Worker App and register with your mobile number.', icon: '📱' },
+              { step: 1, title: 'Register with Google', desc: 'Open the Instantatoz App, sign in with Google, and add your 10-digit mobile contact.', icon: '📱' },
               { step: 2, title: 'Complete Profile', desc: 'Add personal details, category, skills, hourly rate, and documents.', icon: '📝' },
               { step: 3, title: 'Verification', desc: 'Submit required identity documents. Wait for verification and activation.', icon: '✅' },
               { step: 4, title: 'Go Online', desc: 'When available for work, tap "Go Online" in the Worker App.', icon: '🟢' },

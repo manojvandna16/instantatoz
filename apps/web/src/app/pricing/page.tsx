@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Info } from 'lucide-react';
+import { PaymentBadges } from '@/components/common/PaymentBadges';
 
 export const metadata: Metadata = {
   title: 'Pricing | Instantatoz',
@@ -72,7 +73,8 @@ export default function PricingPage() {
                   { label: 'Service Amount', value: '₹900 (₹300 × 3 × 1)' },
                   { label: 'Platform Fee (if applicable)', value: 'Shown separately at checkout' },
                   { label: 'Applicable Taxes', value: 'Shown at checkout per applicable law' },
-                  { label: 'Total Payable', value: 'Calculated at booking confirmation' },
+                  { label: 'Total Payable', value: 'Shown transparently before Razorpay checkout' },
+                  { label: 'Payment Flow', value: 'Prepaid online + Start/End OTP protected' },
                 ].map((row, i) => (
                   <tr key={row.label} className={i % 2 === 0 ? 'bg-gray-50' : 'bg-white'}>
                     <td className="px-5 py-3 text-gray-600">{row.label}</td>
@@ -116,9 +118,10 @@ export default function PricingPage() {
         {/* Payment methods */}
         <div className="card-premium p-8 mb-8">
           <h2 className="font-jakarta text-2xl font-bold text-gray-900 mb-5">Payment Methods</h2>
-          <p className="text-gray-600 mb-5">
-            Instantatoz is designed to support the following payment methods once the payment gateway is activated after merchant onboarding:
+          <p className="text-gray-600 mb-4">
+            Instantatoz supports secure online payments via Razorpay during booking confirmation across these methods:
           </p>
+          <PaymentBadges className="mb-5 justify-start" />
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {['UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Mobile Wallet', 'Other (gateway-supported)'].map((method) => (
               <div key={method} className="flex items-center gap-2 p-3 bg-gray-50 rounded-xl text-sm text-gray-700 border border-gray-100">
@@ -129,8 +132,8 @@ export default function PricingPage() {
           </div>
           <div className="mt-5 bg-blue-50 rounded-xl p-4">
             <p className="text-blue-800 text-sm">
-              <strong>Important:</strong> Payment gateway integration will be enabled after merchant onboarding and activation by the selected payment provider.
-              Do not share OTP, card details, or passwords with workers or anyone claiming to be from Instantatoz.
+              <strong>Security Tip:</strong> All booking payments are processed through Razorpay checkout inside Instantatoz.
+              Never share Start/End OTPs in advance, and never send direct OTP/card details to anyone.
             </p>
           </div>
         </div>

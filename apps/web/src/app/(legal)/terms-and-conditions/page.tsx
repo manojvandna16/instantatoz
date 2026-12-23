@@ -101,9 +101,9 @@ export default function TermsAndConditionsPage() {
         <section>
           <h2 className="text-xl font-bold text-gray-900 mb-3">4. Account Registration</h2>
           <p className="text-gray-700 leading-relaxed mb-3">
-            Registration on the Platform is done via a mobile number linked to a valid Indian SIM
-            card, verified through an OTP-based authentication system (Firebase Authentication).
-            You agree to:
+            Registration and sign-in on the Platform are completed via Google Sign-In (Firebase
+            Authentication), together with a valid 10-digit Indian mobile number for booking
+            coordination and in-app Start/End Work OTP verification. You agree to:
           </p>
           <ul className="space-y-2 text-gray-700 text-sm leading-relaxed list-disc pl-6">
             <li>Maintain the confidentiality of your Account credentials and OTPs.</li>

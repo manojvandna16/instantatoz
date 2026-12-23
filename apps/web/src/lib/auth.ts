@@ -1,117 +1,74 @@
 // =============================================================
 // Firebase Auth Helpers — Instantatoz
 // apps/web/src/lib/auth.ts
-//
-// Phone / OTP authentication helpers for the web.
-// The User App and Worker App will use Flutter Firebase Auth.
-// This file is for any auth needed on the website itself.
+// Google Sign-In (primary & sole auth across Web PWA + Mobile)
 // =============================================================
 
 import {
-  signInWithPhoneNumber,
-  RecaptchaVerifier,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut as firebaseSignOut,
   onAuthStateChanged,
   type User,
-  type ConfirmationResult,
 } from 'firebase/auth';
 import { auth } from './firebase';
 
-// ---------------------------------------------------------------------------
-// reCAPTCHA setup
-// ---------------------------------------------------------------------------
-
-let recaptchaVerifier: RecaptchaVerifier | null = null;
-
 /**
- * Initialise an invisible reCAPTCHA verifier.
- * Must be called from a browser environment.
- *
- * @param containerId - The ID of the DOM element for the reCAPTCHA widget
+ * Sign in or sign up with Google.
+ * Always tries signInWithPopup first (reliable in desktop Chrome & Android WebAPK/PWA without
+ * third-party redirect cookie partitioning), falling back to signInWithRedirect only when popups
+ * are explicitly blocked or unsupported.
  */
-export function initRecaptcha(containerId: string): RecaptchaVerifier {
-  if (typeof window === 'undefined') {
-    throw new Error('initRecaptcha must be called in a browser environment.');
+export async function signInWithGoogle(): Promise<User | null> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  try {
+    const result = await signInWithPopup(auth, provider);
+    return result.user;
+  } catch (err: any) {
+    if (
+      err?.code === 'auth/popup-blocked' ||
+      err?.code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
   }
-  recaptchaVerifier = new RecaptchaVerifier(auth, containerId, {
-    size: 'invisible',
-    callback: () => {
-      // reCAPTCHA solved — proceed with phone sign-in
-    },
-  });
-  return recaptchaVerifier;
-}
-
-// ---------------------------------------------------------------------------
-// Phone / OTP sign-in
-// ---------------------------------------------------------------------------
-
-/**
- * Send an OTP to the given phone number (E.164 format).
- *
- * @param phoneNumber - Phone in E.164 format, e.g. "+919876543210"
- * @param containerId - DOM element ID for reCAPTCHA widget
- * @returns ConfirmationResult — use to verify OTP
- */
-export async function sendOtp(
-  phoneNumber: string,
-  containerId: string = 'recaptcha-container'
-): Promise<ConfirmationResult> {
-  const verifier = recaptchaVerifier ?? initRecaptcha(containerId);
-  const confirmation = await signInWithPhoneNumber(auth, phoneNumber, verifier);
-  return confirmation;
 }
 
 /**
- * Verify the OTP entered by the user.
- *
- * @param confirmationResult - Returned by sendOtp()
- * @param otp - The 6-digit OTP entered by the user
- * @returns Firebase User on success
+ * Resolve any pending Google redirect login result on page load.
  */
-export async function verifyOtp(
-  confirmationResult: ConfirmationResult,
-  otp: string
-): Promise<User> {
-  const result = await confirmationResult.confirm(otp);
-  return result.user;
+export async function completeGoogleRedirect(): Promise<User | null> {
+  try {
+    const result = await getRedirectResult(auth);
+    return result?.user || null;
+  } catch {
+    return null;
+  }
 }
-
-// ---------------------------------------------------------------------------
-// Sign out
-// ---------------------------------------------------------------------------
 
 /** Sign out the currently authenticated user */
 export async function signOut(): Promise<void> {
   await firebaseSignOut(auth);
 }
 
-// ---------------------------------------------------------------------------
-// Auth state observer
-// ---------------------------------------------------------------------------
-
-/**
- * Subscribe to auth state changes.
- * Returns an unsubscribe function — call it to stop listening.
- *
- * @param callback - Called with the User object or null
- */
+/** Subscribe to auth state changes */
 export function onAuthChange(callback: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, callback);
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Get the currently signed-in user, or null */
+/** Get currently signed-in Firebase user */
 export function getCurrentUser(): User | null {
   return auth.currentUser;
 }
 
-/** Get the current user's ID token (for API calls) */
-export async function getIdToken(): Promise<string | null> {
-  const user = auth.currentUser;
-  if (!user) return null;
-  return user.getIdToken();
+/** Get current user's Firebase ID token */
+export async function getIdToken(forceRefresh = false): Promise<string | null> {
+  if (!auth.currentUser) return null;
+  return auth.currentUser.getIdToken(forceRefresh);
 }

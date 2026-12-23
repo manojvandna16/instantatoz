@@ -148,11 +148,11 @@ export default function Sidebar({ adminUser }: { adminUser: AdminUser }) {
       {/* Logo */}
       <div className="px-4 py-5 border-b border-gray-800">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center font-bold text-white text-sm">
-            IA
+          <div className="w-9 h-9 bg-white rounded-xl p-1 flex items-center justify-center shadow-xs shrink-0">
+            <img src="/brand/shield.png" alt="InstantAtoz" className="w-full h-full object-contain" />
           </div>
           <div>
-            <p className="text-sm font-bold text-white">Instantatoz</p>
+            <p className="text-sm font-bold text-white">InstantAtoz</p>
             <p className="text-xs text-gray-500">Admin Panel</p>
           </div>
         </div>

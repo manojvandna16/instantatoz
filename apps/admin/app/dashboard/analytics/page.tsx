@@ -104,9 +104,12 @@ export default function AnalyticsPage() {
 
   const jobPieData = stats ? [
     { name: 'Completed', value: stats.jobStatusCounts.COMPLETED || 0 },
-    { name: 'Cancelled', value: stats.jobStatusCounts.CANCELLED || 0 },
     { name: 'In Progress', value: stats.jobStatusCounts.IN_PROGRESS || 0 },
-    { name: 'Broadcasting', value: stats.jobStatusCounts.BROADCASTING || 0 },
+    { name: 'Assigned', value: stats.jobStatusCounts.WORKER_ASSIGNED || 0 },
+    { name: 'Finding Workers', value: stats.jobStatusCounts.FINDING_WORKERS || 0 },
+    { name: 'Cancelled', value: stats.jobStatusCounts.CANCELLED || 0 },
+    { name: 'Refunded', value: stats.jobStatusCounts.REFUNDED || 0 },
+    { name: 'Disputed', value: stats.jobStatusCounts.DISPUTED || 0 },
   ].filter(d => d.value > 0) : [];
 
   return (

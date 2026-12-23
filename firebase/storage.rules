@@ -14,6 +14,10 @@ service firebase.storage {
       return isAuth() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isAuth() && request.auth.token.admin == true;
+    }
+
     // Max file size: 5 MB
     function isUnder5MB() {
       return request.resource.size < 5 * 1024 * 1024;
@@ -52,8 +56,8 @@ service firebase.storage {
     // Worker verification documents: /workers/{workerId}/documents/*
     // =========================================================
     match /workers/{workerId}/documents/{fileName} {
-      // Only the worker can read their own documents
-      allow read: if isOwner(workerId);
+      // Only the worker or Admin can read verification documents
+      allow read: if isOwner(workerId) || isAdmin();
       // Worker can upload their own documents (ID, certificates)
       allow write: if isOwner(workerId)
         && isDocument()

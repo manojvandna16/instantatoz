@@ -10,36 +10,47 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const status = searchParams.get('status');
-  const limit = parseInt(searchParams.get('limit') || '100');
+  const limitParam = parseInt(searchParams.get('limit') || '100', 10);
+  const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 500) : 100;
 
   try {
     const db = adminDb();
-    let query = db.collection('payouts').orderBy('createdAt', 'desc').limit(limit) as FirebaseFirestore.Query;
-    if (status && status !== 'ALL') {
-      query = db.collection('payouts').where('payoutStatus', '==', status).orderBy('createdAt', 'desc').limit(limit);
-    }
+    const baseRef = db.collection('payouts');
+    const snap =
+      status && status !== 'ALL'
+        ? await baseRef.where('payoutStatus', '==', status).orderBy('createdAt', 'desc').limit(limit).get()
+        : await baseRef.orderBy('createdAt', 'desc').limit(limit).get();
 
-    const snap = await query.get();
-    const payouts = snap.docs.map(d => {
-      const data = d.data();
-      return {
-        id: d.id,
-        workerId: data.workerId,
-        workerName: data.workerName,
-        jobId: data.jobId,
-        paymentId: data.paymentId,
-        grossAmount: data.grossAmount,
-        platformCommission: data.platformCommission,
-        workerPayable: data.workerPayable,
-        payoutStatus: data.payoutStatus,
-        payoutMethod: data.payoutMethod || 'MANUAL',
-        payoutReference: data.payoutReference || null,
-        notes: data.notes || null,
-        createdAt: data.createdAt?.toDate?.()?.toISOString() ?? null,
-        paidAt: data.paidAt?.toDate?.()?.toISOString() ?? null,
-        approvedBy: data.approvedBy || null,
-      };
-    });
+    const payouts = snap.docs
+      .map((d) => {
+        const data = d.data();
+        const createdMs = data.createdAt?.toDate?.()?.getTime?.() ?? (data.createdAt?.seconds ? data.createdAt.seconds * 1000 : 0);
+        return {
+          id: d.id,
+          workerId: data.workerId,
+          workerName: data.workerName,
+          workerPhone: data.workerPhone || null,
+          jobId: data.jobId || null,
+          paymentId: data.paymentId || null,
+          grossAmount: data.grossAmount || 0,
+          platformCommission: data.platformCommission || 0,
+          workerPayable: data.workerPayable ?? data.netAmount ?? data.grossAmount ?? 0,
+          payoutStatus: data.payoutStatus || 'PENDING',
+          payoutMethod: data.payoutMethod || 'MANUAL',
+          payoutDestination: data.payoutDestination || data.upiId || null,
+          upiId: data.upiId || null,
+          bankDetails: data.bankDetails || null,
+          payoutReference: data.payoutReference || null,
+          notes: data.notes || null,
+          createdAt: data.createdAt?.toDate?.()?.toISOString() ?? null,
+          paidAt: data.paidAt?.toDate?.()?.toISOString() ?? null,
+          approvedBy: data.approvedBy || null,
+          _createdMs: createdMs,
+        };
+      })
+      .sort((a, b) => b._createdMs - a._createdMs)
+      .slice(0, limit)
+      .map(({ _createdMs, ...rest }) => rest);
 
     return NextResponse.json({ success: true, data: payouts });
   } catch (error: any) {

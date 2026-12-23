@@ -27,16 +27,16 @@ const faqs = [
     a: 'Cancellation is possible depending on the job status. Cancellation charges, if any, depend on whether a worker has accepted, is en route, or has arrived. Please refer to our Cancellation Policy for complete details.',
   },
   {
-    q: 'How can I become a worker?',
-    a: 'Register via the Instantatoz Worker App using your mobile number. Complete your profile, select your category and skills, upload required documents, and wait for verification. After activation, you can go online and receive job notifications.',
-  },
-  {
     q: 'How are workers verified?',
-    a: 'Verification requirements may vary by category and service type. Workers submit identity and relevant documents during registration. The Instantatoz team reviews submissions before activation. We do not claim universal police verification.',
+    a: 'Verification requirements may vary by category and service type. Workers submit identity details and profile verification reviewed by our Admin team before activation. We do not claim universal police verification.',
   },
   {
     q: 'How does payment work?',
-    a: 'Payment is processed through the platform after work completion. Supported methods may include UPI, Credit/Debit Cards, Net Banking, and Wallets. Payment gateway integration will be enabled after merchant onboarding and activation.',
+    a: 'Booking payment is collected securely via Razorpay (UPI, Credit/Debit Cards, Net Banking, Wallets) before worker matching begins, with refund protection before work starts and in-app Start/End OTP verification.',
+  },
+  {
+    q: 'How can I become a worker?',
+    a: 'Open the unified Instantatoz App, tap Worker Mode (or Become a Worker), sign in with Google, complete your category and location details, and submit for Admin verification. Once approved, go Online anytime from your dashboard.',
   },
 ];
 

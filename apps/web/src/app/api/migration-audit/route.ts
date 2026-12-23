@@ -1,8 +1,17 @@
-import { NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebase-admin';
+import { NextRequest, NextResponse } from 'next/server';
+import { adminDb, verifyIdToken } from '@/lib/firebase-admin';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const authHeader = request.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const decoded = await verifyIdToken(authHeader.slice('Bearer '.length));
+    if (decoded.admin !== true) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const db = adminDb();
     const paymentsSnap = await db.collection('payments').get();
     const payoutsSnap = await db.collection('payouts').get();
@@ -22,8 +31,12 @@ export async function GET() {
       
       const existingPayout = payouts.find((p: any) => p.paymentId === payment.id);
       
-      if (payment.status === 'success' || payment.status === 'captured') {
-        if (job && job.status === 'COMPLETED' && job.workerIdAssigned) {
+      const payStatus = String(payment.status || '').toUpperCase();
+      const hasWorker = Boolean(
+        job && (job.workerIdAssigned || (Array.isArray(job.assignedWorkerIds) && job.assignedWorkerIds.length > 0))
+      );
+      if (payStatus === 'SUCCESS' || payStatus === 'CAPTURED' || payStatus === 'PARTIALLY_REFUNDED') {
+        if (job && job.status === 'COMPLETED' && hasWorker) {
           mappableToEarning++;
           if (existingPayout) alreadyPayoutRecorded++;
         } else {

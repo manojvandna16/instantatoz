@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Mail, MapPin, Clock } from 'lucide-react';
 import { siteConfig, footerLinks } from '@/config/site';
+import { PaymentBadges } from '@/components/common/PaymentBadges';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
@@ -12,11 +13,8 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
           {/* Brand */}
           <div className="lg:col-span-2">
-            <Link href="/" className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center">
-                <span className="text-white font-bold text-xs">IA</span>
-              </div>
-              <span className="text-white font-bold text-xl font-jakarta">{siteConfig.name}</span>
+            <Link href="/" className="inline-flex items-center bg-white px-3 py-1.5 rounded-xl mb-4 shadow-xs">
+              <img src="/brand/logo.png" alt="InstantAtoz" className="h-8 w-auto object-contain" />
             </Link>
             <p className="text-gray-400 text-sm leading-relaxed mb-5 max-w-xs">
               {siteConfig.tagline}
@@ -45,25 +43,31 @@ export function Footer() {
             </div>
 
             {/* Social links */}
-            <div className="flex items-center gap-2 mt-5">
-              {[
-                { label: 'Instagram', href: siteConfig.social.instagram, symbol: '📸' },
-                { label: 'Facebook', href: siteConfig.social.facebook, symbol: '📘' },
-                { label: 'Twitter', href: siteConfig.social.twitter, symbol: '🐦' },
-                { label: 'LinkedIn', href: siteConfig.social.linkedin, symbol: '💼' },
-                { label: 'YouTube', href: siteConfig.social.youtube, symbol: '▶️' },
-              ].map(({ label, href, symbol }) => (
-                <a
-                  key={label}
-                  href={href || '#'}
-                  aria-label={label}
-                  title={label}
-                  className="w-8 h-8 rounded-lg bg-gray-800 flex items-center justify-center text-xs hover:bg-blue-700 transition-colors"
-                >
-                  {symbol}
-                </a>
-              ))}
-            </div>
+            {Object.values(siteConfig.social).some(Boolean) && (
+              <div className="flex items-center gap-2 mt-5">
+                {[
+                  { label: 'Instagram', href: siteConfig.social.instagram, symbol: '📸' },
+                  { label: 'Facebook', href: siteConfig.social.facebook, symbol: '📘' },
+                  { label: 'Twitter', href: siteConfig.social.twitter, symbol: '🐦' },
+                  { label: 'LinkedIn', href: siteConfig.social.linkedin, symbol: '💼' },
+                  { label: 'YouTube', href: siteConfig.social.youtube, symbol: '▶️' },
+                ]
+                  .filter((item) => Boolean(item.href))
+                  .map(({ label, href, symbol }) => (
+                    <a
+                      key={label}
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={label}
+                      title={label}
+                      className="w-8 h-8 rounded-lg bg-gray-800 flex items-center justify-center text-xs hover:bg-blue-700 transition-colors"
+                    >
+                      {symbol}
+                    </a>
+                  ))}
+              </div>
+            )}
           </div>
 
           {/* Platform links */}
@@ -124,23 +128,14 @@ export function Footer() {
       <div className="border-t border-gray-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="text-xs text-gray-500 text-center md:text-left">
-              <span className="text-gray-400 font-medium">Payment Methods:</span>{' '}
+            <div className="text-xs text-gray-400 text-center md:text-left">
+              <span className="text-gray-200 font-medium">Payment Methods:</span>{' '}
               UPI · Credit Card · Debit Card · Net Banking · Wallets
-              <span className="block mt-1 text-gray-600">
-                Payment gateway integration will be enabled after merchant onboarding and activation.
+              <span className="block mt-1 text-gray-500">
+                Payments processed securely via Razorpay upon booking confirmation.
               </span>
             </div>
-            <div className="flex flex-wrap gap-2 justify-center">
-              {['UPI', 'VISA', 'Mastercard', 'RuPay', 'Net Banking'].map((method) => (
-                <span
-                  key={method}
-                  className="px-2.5 py-1 bg-gray-800 text-gray-400 text-xs rounded-md border border-gray-700"
-                >
-                  {method}
-                </span>
-              ))}
-            </div>
+            <PaymentBadges className="justify-center" />
           </div>
         </div>
       </div>

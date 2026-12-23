@@ -20,13 +20,11 @@ function getRequiredPermission(pathname: string): string | null {
     if (segments[2] === 'verification') return 'workers.verification';
     return 'workers';
   }
+  if (resource === 'analytics') {
+    if (segments[2] === 'reports') return 'reports';
+    return 'analytics';
+  }
   if (resource === 'reports') return 'reports';
-  if (resource === 'payouts') return 'payouts';
-  if (resource === 'payments') return 'payments';
-  if (resource === 'disputes') return 'disputes';
-  if (resource === 'support') return 'support';
-  if (resource === 'notifications') return 'notifications';
-  if (resource === 'analytics') return 'analytics';
   if (resource === 'locations') return 'locations';
   if (resource === 'categories') return 'categories';
   if (resource === 'settings') return 'settings';

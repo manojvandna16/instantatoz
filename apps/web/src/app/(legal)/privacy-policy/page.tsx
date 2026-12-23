@@ -60,9 +60,9 @@ export default function PrivacyPolicyPage() {
 
           <h3 className="text-base font-semibold text-gray-800 mb-2">1.1 Identity and Contact Data</h3>
           <ul className="space-y-1 text-gray-700 text-sm leading-relaxed list-disc pl-6 mb-4">
-            <li>Mobile phone number (used as primary identifier and for OTP authentication)</li>
+            <li>Google Account email address and display name (used for secure Google Sign-In)</li>
+            <li>Mobile phone number (used for booking calls, SMS/push updates, and in-app coordination)</li>
             <li>Full name</li>
-            <li>Email address (optional, for communication)</li>
             <li>Profile photograph</li>
           </ul>
 
@@ -83,7 +83,8 @@ export default function PrivacyPolicyPage() {
 
           <h3 className="text-base font-semibold text-gray-800 mb-2">1.4 Worker-Specific Data</h3>
           <ul className="space-y-1 text-gray-700 text-sm leading-relaxed list-disc pl-6 mb-4">
-            <li>Government-issued identity documents (Aadhaar card number, PAN card — subject to applicable law)</li>
+            <li>Live Selfie / profile photograph captured at online registration (no ID documents or Aadhaar files are uploaded online during signup)</li>
+            <li>Category-specific original ID/experience proofs inspected in person during verification</li>
             <li>Skill categories and self-declared experience</li>
             <li>Bank account or UPI details for payout purposes</li>
             <li>Verification status and history</li>
@@ -109,7 +110,7 @@ export default function PrivacyPolicyPage() {
           <h2 className="text-xl font-bold text-gray-900 mb-3">2. How We Use Your Data</h2>
           <p className="text-gray-700 leading-relaxed mb-3">We use your personal data to:</p>
           <ul className="space-y-2 text-gray-700 text-sm leading-relaxed list-disc pl-6">
-            <li>Create and manage your Account and verify your identity via OTP authentication.</li>
+            <li>Create and manage your Account securely via Google Sign-In and verify job start/completion via in-app Start &amp; End OTPs.</li>
             <li>Match job requests from Users with available, verified Workers nearby using GPS location data and Google Maps APIs.</li>
             <li>Process payments and disburse payouts to Workers through our integrated payment gateway.</li>
             <li>Send notifications, alerts, and status updates via Firebase Cloud Messaging (FCM).</li>
@@ -128,9 +129,9 @@ export default function PrivacyPolicyPage() {
             We use Google Firebase, a platform provided by Google LLC, for the following purposes:
           </p>
           <ul className="space-y-2 text-gray-700 text-sm leading-relaxed list-disc pl-6">
-            <li><span className="font-semibold">Firebase Authentication:</span> OTP-based mobile number verification and session management.</li>
+            <li><span className="font-semibold">Firebase Authentication:</span> Secure Google Sign-In authentication and session management.</li>
             <li><span className="font-semibold">Cloud Firestore:</span> Real-time database for storing user profiles, job data, and platform activity.</li>
-            <li><span className="font-semibold">Firebase Storage:</span> Secure storage of Worker identity documents and profile photographs.</li>
+            <li><span className="font-semibold">Cloud Media Storage (Supabase / Firebase):</span> Secure storage of Worker profile selfie photographs and job attachments (ID documents are not stored unmasked online during signup).</li>
             <li><span className="font-semibold">Firebase Cloud Messaging (FCM):</span> Push notifications for job updates, confirmations, and alerts.</li>
             <li><span className="font-semibold">Firebase Analytics and Crashlytics:</span> Aggregated, anonymised analytics for improving app performance and stability.</li>
           </ul>

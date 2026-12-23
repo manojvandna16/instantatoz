@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { Search, Filter, CheckCircle, Clock, XCircle, AlertTriangle, Eye, UserCheck, UserX, Ban } from 'lucide-react';
 import Link from 'next/link';
 import type { Worker } from '@/types';
 import { clsx } from 'clsx';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 const STATUS_STYLES: Record<string, string> = {
   ONLINE: 'bg-green-500/20 text-green-400 border-green-500/30',
@@ -20,10 +21,13 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const VERIFICATION_STYLES: Record<string, string> = {
+  ACTIVE: 'bg-green-500/20 text-green-400',
   APPROVED: 'bg-green-500/20 text-green-400',
+  VERIFIED: 'bg-green-500/20 text-green-400',
   PENDING: 'bg-amber-500/20 text-amber-400',
   REJECTED: 'bg-red-500/20 text-red-400',
   NEEDS_MORE_INFO: 'bg-orange-500/20 text-orange-400',
+  MORE_INFO_REQUIRED: 'bg-orange-500/20 text-orange-400',
   SUSPENDED: 'bg-red-700/20 text-red-500',
 };
 
@@ -33,12 +37,35 @@ export default function WorkersPage() {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterVerification, setFilterVerification] = useState('ALL');
+  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [pageLimit, setPageLimit] = useState(50);
+
+  const handleWorkerAction = async (workerId: string, status: 'ACTIVE' | 'SUSPENDED') => {
+    try {
+      setProcessingId(workerId);
+      const res = await fetch(`/api/workers/${workerId}/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, notes: '' }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to update worker status');
+      }
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || 'Failed to update worker status');
+    } finally {
+      setProcessingId(null);
+    }
+  };
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const unsub = onSnapshot(collection(db, 'workers'), snap => {
+    const q = query(collection(db, 'workers'), orderBy('createdAt', 'desc'), limit(pageLimit));
+    const unsub = onSnapshot(q, snap => {
       const data = snap.docs.map(d => ({ uid: d.id, ...d.data() } as Worker));
-      // Client-side sort to avoid missing index errors
+      // Client-side sort to keep string/Timestamp dates normalized
       data.sort((a: any, b: any) => {
         const timeA = a.createdAt?.seconds || (typeof a.createdAt === 'string' ? new Date(a.createdAt).getTime() : 0);
         const timeB = b.createdAt?.seconds || (typeof b.createdAt === 'string' ? new Date(b.createdAt).getTime() : 0);
@@ -51,7 +78,7 @@ export default function WorkersPage() {
       setLoading(false);
     });
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   const filtered = workers.filter(w => {
     const matchSearch = !search ||
@@ -75,7 +102,7 @@ export default function WorkersPage() {
           <p className="text-sm text-gray-400 mt-0.5">{workers.length} total workers registered</p>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="bg-green-500/20 text-green-400 px-2.5 py-1 rounded-full">{workers.filter(w => (w.status || w.runtimeStatus) === 'ONLINE' || (w.status || w.runtimeStatus) === 'AVAILABLE' as any).length} Online</span>
+          <span className="bg-green-500/20 text-green-400 px-2.5 py-1 rounded-full">{workers.filter(w => w.isOnline || (w.status || w.runtimeStatus) === 'ONLINE' || (w.status || w.runtimeStatus) === ('AVAILABLE' as any)).length} Online</span>
           <span className="bg-amber-500/20 text-amber-400 px-2.5 py-1 rounded-full">{workers.filter(w => w.verificationStatus === 'PENDING').length} Pending</span>
           <span className="bg-red-500/20 text-red-400 px-2.5 py-1 rounded-full">{workers.filter(w => w.verificationStatus === 'SUSPENDED').length} Suspended</span>
         </div>
@@ -99,7 +126,7 @@ export default function WorkersPage() {
         <select value={filterVerification} onChange={e => setFilterVerification(e.target.value)}
           className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500">
           <option value="ALL">All Verification</option>
-          {['PENDING', 'APPROVED', 'REJECTED', 'NEEDS_MORE_INFO', 'SUSPENDED'].map(s => (
+          {['PENDING', 'ACTIVE', 'APPROVED', 'REJECTED', 'MORE_INFO_REQUIRED', 'SUSPENDED'].map(s => (
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
@@ -173,12 +200,26 @@ export default function WorkersPage() {
                         <Eye className="w-3.5 h-3.5" />
                       </Link>
                       {worker.verificationStatus === 'PENDING' && (
-                        <button title="Approve" className="p-1.5 text-gray-400 hover:text-green-400 hover:bg-gray-700 rounded-lg transition-colors">
+                        <button
+                          title="Approve"
+                          disabled={processingId === worker.uid}
+                          onClick={() => handleWorkerAction(worker.uid, 'ACTIVE')}
+                          className="p-1.5 text-gray-400 hover:text-green-400 hover:bg-gray-700 rounded-lg transition-colors disabled:opacity-50"
+                        >
                           <UserCheck className="w-3.5 h-3.5" />
                         </button>
                       )}
                       {worker.verificationStatus !== 'SUSPENDED' && (
-                        <button title="Suspend" className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-gray-700 rounded-lg transition-colors">
+                        <button
+                          title="Suspend"
+                          disabled={processingId === worker.uid}
+                          onClick={() => {
+                            if (confirm(`Suspend ${worker.name || 'this worker'}?`)) {
+                              handleWorkerAction(worker.uid, 'SUSPENDED');
+                            }
+                          }}
+                          className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-gray-700 rounded-lg transition-colors disabled:opacity-50"
+                        >
                           <Ban className="w-3.5 h-3.5" />
                         </button>
                       )}
@@ -189,11 +230,13 @@ export default function WorkersPage() {
             </tbody>
           </table>
         </div>
-        {filtered.length > 0 && (
-          <div className="px-4 py-3 border-t border-gray-800 text-xs text-gray-500">
-            Showing {filtered.length} of {workers.length} workers
-          </div>
-        )}
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={workers.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="workers"
+        />
       </div>
     </div>
   );

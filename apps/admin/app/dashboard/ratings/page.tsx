@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query, doc, updateDoc } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { Star, Search, Eye, X, TrendingUp } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 interface Review {
   id: string;
@@ -37,16 +38,20 @@ export default function RatingsPage() {
   const [search, setSearch] = useState('');
   const [ratingFilter, setRatingFilter] = useState('ALL');
   const [selected, setSelected] = useState<Review | null>(null);
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'));
+    const getMs = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(String(v || '')) || 0);
+    const q = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setReviews(snap.docs.map(d => ({ id: d.id, ...d.data() } as Review)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Review));
+      list.sort((a, b) => getMs(b.createdAt) - getMs(a.createdAt));
+      setReviews(list);
       setLoading(false);
     }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   async function toggleHide(review: Review) {
     const db = getFirebaseDb();
@@ -151,6 +156,18 @@ export default function RatingsPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {!loading && reviews.length > 0 && (
+        <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+          <LoadMoreBar
+            shownCount={filtered.length}
+            loadedCount={reviews.length}
+            pageLimit={pageLimit}
+            onLoadMore={() => setPageLimit((l) => l + 50)}
+            label="reviews"
+          />
         </div>
       )}
 

@@ -13,13 +13,17 @@ interface Payout {
   id: string;
   workerId: string;
   workerName: string;
+  workerPhone?: string | null;
   jobId: string | null;
-  paymentId: string;
+  paymentId: string | null;
   grossAmount: number;
   platformCommission: number;
   workerPayable: number;
   payoutStatus: 'PENDING' | 'APPROVED' | 'PROCESSING' | 'PAID' | 'FAILED';
   payoutMethod: string;
+  payoutDestination?: string | null;
+  upiId?: string | null;
+  bankDetails?: { accountHolderName?: string; accountNumber?: string; ifsc?: string } | null;
   payoutReference: string | null;
   notes: string | null;
   createdAt: string | null;
@@ -38,10 +42,12 @@ const STATUS_ICONS: Record<string, any> = {
 const TRANSITIONS: Record<string, { label: string; color: string; next: string }[]> = {
   PENDING: [
     { label: 'Approve', color: 'bg-blue-600 hover:bg-blue-700', next: 'APPROVED' },
+    { label: 'Mark Paid Now', color: 'bg-green-600 hover:bg-green-700', next: 'PAID' },
     { label: 'Reject', color: 'bg-red-600 hover:bg-red-700', next: 'FAILED' },
   ],
   APPROVED: [
     { label: 'Mark Processing', color: 'bg-purple-600 hover:bg-purple-700', next: 'PROCESSING' },
+    { label: 'Mark Paid', color: 'bg-green-600 hover:bg-green-700', next: 'PAID' },
     { label: 'Mark Failed', color: 'bg-red-600 hover:bg-red-700', next: 'FAILED' },
   ],
   PROCESSING: [
@@ -227,9 +233,11 @@ export default function PayoutsPage() {
                     <tr key={p.id} className="hover:bg-gray-800/40 transition-colors">
                       <td className="px-4 py-3">
                         <p className="text-white font-medium">{p.workerName}</p>
-                        <p className="text-gray-500 text-xs">{p.workerId?.slice(0, 8)}...</p>
+                        <p className="text-gray-400 text-xs">{p.upiId || p.payoutDestination || p.workerPhone || p.workerId?.slice(0, 8) + '...'}</p>
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-gray-400">{p.paymentId}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-gray-400">
+                        {p.paymentId || <span className="bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded font-sans">Wallet Withdrawal</span>}
+                      </td>
                       <td className="px-4 py-3 text-right text-gray-300">{formatCurrency(p.grossAmount)}</td>
                       <td className="px-4 py-3 text-right text-blue-400">{formatCurrency(p.platformCommission)}</td>
                       <td className="px-4 py-3 text-right text-green-400 font-semibold">{formatCurrency(p.workerPayable)}</td>
@@ -271,10 +279,22 @@ export default function PayoutsPage() {
               </div>
 
               {/* Worker Info */}
-              <Section title="Worker Information">
+              <Section title="Worker & Destination">
                 <Row label="Name" value={selected.workerName} />
+                {selected.workerPhone && <Row label="Phone" value={selected.workerPhone} />}
                 <Row label="Worker ID" value={selected.workerId} mono />
                 <Row label="Payout Method" value={selected.payoutMethod || 'MANUAL'} />
+                {selected.upiId && <Row label="UPI ID" value={selected.upiId} mono valueClass="text-emerald-400 font-semibold" />}
+                {selected.bankDetails?.accountNumber && (
+                  <>
+                    <Row label="Account Holder" value={selected.bankDetails.accountHolderName || selected.workerName} />
+                    <Row label="Bank Account" value={selected.bankDetails.accountNumber} mono valueClass="text-emerald-400 font-semibold" />
+                    <Row label="IFSC Code" value={selected.bankDetails.ifsc || '—'} mono />
+                  </>
+                )}
+                {!selected.upiId && !selected.bankDetails?.accountNumber && selected.payoutDestination && (
+                  <Row label="Destination" value={selected.payoutDestination} mono />
+                )}
                 {selected.payoutReference && <Row label="Reference/UTR" value={selected.payoutReference} mono />}
               </Section>
 
@@ -302,18 +322,16 @@ export default function PayoutsPage() {
                 <div className="border border-gray-800 rounded-xl p-4 space-y-3">
                   <p className="text-sm font-semibold text-gray-300">Update Status</p>
 
-                  {(selected.payoutStatus === 'APPROVED' || selected.payoutStatus === 'PROCESSING') && (
-                    <div>
-                      <label className="text-xs text-gray-500 block mb-1">Payment Reference / UTR (optional)</label>
-                      <input
-                        type="text"
-                        value={payoutRef}
-                        onChange={e => setPayoutRef(e.target.value)}
-                        placeholder="e.g. UTR12345678"
-                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                      />
-                    </div>
-                  )}
+                  <div>
+                    <label className="text-xs text-gray-500 block mb-1">Payment Reference / UTR (when transferring/paying)</label>
+                    <input
+                      type="text"
+                      value={payoutRef}
+                      onChange={e => setPayoutRef(e.target.value)}
+                      placeholder="e.g. UTR12345678 / UPI Ref"
+                      className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
 
                   <div>
                     <label className="text-xs text-gray-500 block mb-1">Notes (optional)</label>

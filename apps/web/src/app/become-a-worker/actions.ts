@@ -1,6 +1,6 @@
 'use server';
 
-import { adminDb, adminAuth } from '@/lib/firebase-admin';
+import { adminDb, adminAuth, serializeFirestoreData } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/lib/db';
 
@@ -34,41 +34,55 @@ export async function registerWorkerAction(idToken: string, data: WorkerRegistra
     const uid = decodedToken.uid;
 
     const workerRef = adminDb().collection(COLLECTIONS.WORKERS).doc(uid);
-    const counterRef = adminDb().collection('counters').doc('worker');
+    const counterRef = adminDb().collection('counters').doc('workers');
 
     // 2. Transactionally get or create the worker document
     const result = await adminDb().runTransaction(async (transaction) => {
-      const workerDoc = await transaction.get(workerRef);
+      const [workerDoc, counterDoc, legacyCounterDoc] = await Promise.all([
+        transaction.get(workerRef),
+        transaction.get(counterRef),
+        transaction.get(adminDb().collection('counters').doc('worker')),
+      ]);
 
-      // Check for duplicate profile
-      if (workerDoc.exists) {
+      // Check for duplicate profile (allow re-registration if soft-deleted)
+      if (workerDoc.exists && workerDoc.data()?.verificationStatus !== 'DELETED') {
         throw new Error('Worker profile already exists.');
       }
 
-      // 3. Increment counter
-      const counterDoc = await transaction.get(counterRef);
-      let count = 1;
-      if (counterDoc.exists) {
-        count = (counterDoc.data()?.value || 0) + 1;
-      }
+      // 3. Increment counter safely across unified counter docs
+      const prevCount = Math.max(
+        Number(counterDoc.data()?.value || 0),
+        Number(legacyCounterDoc.data()?.value || 0),
+        1
+      );
+      const count = prevCount + 1;
       
       transaction.set(counterRef, { value: count }, { merge: true });
 
       // 4. Format workerNumber
       const workerNumber = `WRK-${count.toString().padStart(6, '0')}`;
+      const addressString = [
+        data.location?.village,
+        data.location?.tehsil,
+        data.location?.district,
+        data.location?.state,
+      ].filter(Boolean).join(', ');
 
       // 5. Create worker profile
       const newWorkerData = {
         id: uid,
+        uid,
         name: data.fullName,
         phone: data.phone,
         email: data.email || '',
         profilePhoto: data.profilePhotoUrl,
-        category: data.category,           // ✅ Now stored
-        skills: data.skills,
-        hourlyRate: data.hourlyRate,        // ✅ Now stored
+        profileUrl: data.profilePhotoUrl,
+        category: data.category,
+        skills: data.skills?.length ? data.skills : [data.category],
+        hourlyRate: data.hourlyRate,
         experience: data.experience,
         registeredLocation: data.location,
+        addressString,
         
         workerNumber,
         verificationStatus: 'PENDING',
@@ -87,19 +101,35 @@ export async function registerWorkerAction(idToken: string, data: WorkerRegistra
         stats: {
           completedJobs: 0,
           averageRating: 0,
-          ratingCount: 0
+          ratingCount: 0,
+          totalEarnings: 0,
         },
-        joinedAt: FieldValue.serverTimestamp(),  // ✅ Now stored (admin queue uses this)
+        joinedAt: FieldValue.serverTimestamp(),
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       };
 
       transaction.set(workerRef, newWorkerData);
+      transaction.set(
+        adminDb().collection(COLLECTIONS.USERS).doc(uid),
+        {
+          uid,
+          name: data.fullName,
+          phone: data.phone,
+          ...(data.email ? { email: data.email } : {}),
+          ...(data.profilePhotoUrl ? { profilePhoto: data.profilePhotoUrl, photoUrl: data.profilePhotoUrl } : {}),
+          address: data.location,
+          addressString,
+          hasWorkerProfile: true,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
 
       return newWorkerData;
     });
 
-    return { success: true, result };
+    return { success: true, result: serializeFirestoreData(result) };
   } catch (error: any) {
     console.error('[WorkerRegistrationAction] Failed:', error);
     return { success: false, error: error.message };

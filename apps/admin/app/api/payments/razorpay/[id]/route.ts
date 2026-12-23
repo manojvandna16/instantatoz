@@ -20,8 +20,8 @@ export async function GET(
     }
 
     // 3. Check for Razorpay credentials on server
-    const keyId = process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const keyId = (process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '').trim();
+    const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
 
     // Log which key is being used (masked for security)
     console.log('[Razorpay API] Key ID present:', keyId ? `${keyId.slice(0, 14)}...` : 'MISSING');

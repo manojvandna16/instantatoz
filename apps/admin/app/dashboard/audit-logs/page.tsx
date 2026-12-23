@@ -1,21 +1,34 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { History, Search, Eye, X, Shield } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 interface AuditLog {
   id: string;
-  adminId: string;
+  adminId?: string;
+  actor?: string;
+  actorId?: string;
   adminRole?: string;
-  action: string;
+  action?: string;
+  type?: string;
   targetId?: string;
+  jobId?: string;
   oldValue?: Record<string, any>;
   newValue?: Record<string, any>;
   reason?: string;
   timestamp: any;
+}
+
+function getLogAction(log: AuditLog): string {
+  return String(log.action || log.type || 'SYSTEM_EVENT').trim();
+}
+
+function getLogActor(log: AuditLog): string {
+  return String(log.adminId || log.actorId || log.actor || 'system').trim();
 }
 
 const ACTION_STYLES: Record<string, string> = {
@@ -37,23 +50,34 @@ export default function AuditLogsPage() {
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
   const [selected, setSelected] = useState<AuditLog | null>(null);
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'));
+    const getMs = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(String(v || '')) || 0);
+    const q = query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() } as AuditLog)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as AuditLog));
+      list.sort((a, b) => getMs(b.timestamp) - getMs(a.timestamp));
+      setLogs(list);
       setLoading(false);
     }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
-  const actions = [...new Set(logs.map(l => l.action))];
+  const actions = [...new Set(logs.map(l => getLogAction(l)))];
 
   const filtered = logs.filter(l => {
     const q = search.toLowerCase();
-    const searchOk = !q || l.adminId.includes(q) || l.action.toLowerCase().includes(q) || l.targetId?.includes(q);
-    const actionOk = actionFilter === 'ALL' || l.action === actionFilter;
+    const act = getLogAction(l);
+    const actor = getLogActor(l);
+    const tgt = String(l.targetId || l.jobId || '');
+    const searchOk =
+      !q ||
+      actor.toLowerCase().includes(q) ||
+      act.toLowerCase().includes(q) ||
+      tgt.toLowerCase().includes(q);
+    const actionOk = actionFilter === 'ALL' || act === actionFilter;
     return searchOk && actionOk;
   });
 
@@ -99,31 +123,38 @@ export default function AuditLogsPage() {
                 [...Array(5)].map((_, i) => <tr key={i}>{[...Array(7)].map((_, j) => <td key={j} className="px-4 py-3"><div className="h-4 bg-gray-800 rounded animate-pulse" /></td>)}</tr>)
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={7} className="px-4 py-12 text-center text-gray-500">No audit logs found.</td></tr>
-              ) : filtered.map(log => (
-                <tr key={log.id} className="hover:bg-gray-800/30 transition-colors">
-                  <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{formatDate(log.timestamp)}</td>
-                  <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${ACTION_STYLES[log.action] || 'bg-gray-500/20 text-gray-400'}`}>
-                      {log.action.replace(/_/g, ' ')}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-400">{log.adminId.slice(0, 12)}...</td>
-                  <td className="px-4 py-3 text-xs text-gray-500">{log.adminRole || '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-500 max-w-[120px] truncate">{log.targetId || '—'}</td>
-                  <td className="px-4 py-3 text-gray-400 text-xs max-w-[150px] truncate">{log.reason || '—'}</td>
-                  <td className="px-4 py-3">
-                    <button onClick={() => setSelected(log)} className="text-xs text-blue-400 hover:text-blue-300 underline">View</button>
-                  </td>
-                </tr>
-              ))}
+              ) : filtered.map(log => {
+                const act = getLogAction(log);
+                const actor = getLogActor(log);
+                const tgt = log.targetId || log.jobId || '—';
+                return (
+                  <tr key={log.id} className="hover:bg-gray-800/30 transition-colors">
+                    <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{formatDate(log.timestamp)}</td>
+                    <td className="px-4 py-3">
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${ACTION_STYLES[act] || ACTION_STYLES[act.toUpperCase()] || 'bg-gray-500/20 text-gray-400'}`}>
+                        {act.replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-gray-400">{actor.slice(0, 12)}{actor.length > 12 ? '...' : ''}</td>
+                    <td className="px-4 py-3 text-xs text-gray-500">{log.adminRole || '—'}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-gray-500 max-w-[120px] truncate">{tgt}</td>
+                    <td className="px-4 py-3 text-gray-400 text-xs max-w-[150px] truncate">{log.reason || '—'}</td>
+                    <td className="px-4 py-3">
+                      <button onClick={() => setSelected(log)} className="text-xs text-blue-400 hover:text-blue-300 underline">View</button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        {filtered.length > 0 && (
-          <div className="px-4 py-3 border-t border-gray-800 text-xs text-gray-500">
-            {filtered.length} of {logs.length} audit entries
-          </div>
-        )}
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={logs.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="audit entries"
+        />
       </div>
 
       {/* Detail Drawer */}
@@ -137,20 +168,20 @@ export default function AuditLogsPage() {
                 <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-white"><X className="w-5 h-5" /></button>
               </div>
 
-              <span className={`inline-block mb-5 text-xs px-3 py-1 rounded-full font-medium ${ACTION_STYLES[selected.action] || 'bg-gray-500/20 text-gray-400'}`}>
-                {selected.action.replace(/_/g, ' ')}
+              <span className={`inline-block mb-5 text-xs px-3 py-1 rounded-full font-medium ${ACTION_STYLES[getLogAction(selected)] || ACTION_STYLES[getLogAction(selected).toUpperCase()] || 'bg-gray-500/20 text-gray-400'}`}>
+                {getLogAction(selected).replace(/_/g, ' ')}
               </span>
 
               <ASection title="Event">
                 <ARow label="Log ID" value={selected.id} mono />
                 <ARow label="Timestamp" value={formatDate(selected.timestamp)} />
-                <ARow label="Action" value={selected.action} />
-                <ARow label="Target ID" value={selected.targetId || '—'} mono />
+                <ARow label="Action" value={getLogAction(selected)} />
+                <ARow label="Target ID" value={selected.targetId || selected.jobId || '—'} mono />
                 {selected.reason && <ARow label="Reason" value={selected.reason} />}
               </ASection>
 
               <ASection title="Performed By">
-                <ARow label="Admin ID" value={selected.adminId} mono />
+                <ARow label="Actor / Admin ID" value={getLogActor(selected)} mono />
                 <ARow label="Role" value={selected.adminRole || '—'} />
               </ASection>
 

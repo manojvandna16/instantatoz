@@ -1,21 +1,24 @@
 import { notFound } from 'next/navigation';
 import { getPublicWorkerProfile } from '@/app/actions/worker';
-import { Star, MapPin, Briefcase, User as UserIcon, CheckCircle2 } from 'lucide-react';
+import { Star, Briefcase, User as UserIcon, CheckCircle2, IndianRupee } from 'lucide-react';
 import Image from 'next/image';
+import { BookWorkerPanel } from '@/components/booking/BookWorkerPanel';
 
-export default async function WorkerProfilePage({ params }: { params: { id: string } }) {
-  // `params.id` could be the Firebase UID or the `WRK-XXXXXX` number.
-  // For now, we assume it's the Firebase UID based on routing from lists.
-  // If we route by workerNumber in the future, we'll need to query by that.
-  
-  const worker = await getPublicWorkerProfile(params.id);
+export default async function WorkerProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ book?: string }>;
+}) {
+  const { id } = await params;
+  const { book } = await searchParams;
+
+  const worker = await getPublicWorkerProfile(id);
 
   if (!worker) {
     notFound();
-  }
-
-  // Calculate distance placeholder until we have live geo queries
-  const approximateDistance = '1.7'; 
+  } 
 
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
@@ -52,11 +55,11 @@ export default async function WorkerProfilePage({ params }: { params: { id: stri
                     <p className="text-sm font-mono text-gray-500 mt-1">{worker.workerNumber}</p>
                   </div>
 
-                  {/* Status & Distance */}
+                  {/* Status & Rate */}
                   <div className="flex flex-col items-center md:items-end gap-2">
-                    <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-50 border border-gray-100 text-sm font-medium text-gray-700">
-                      <MapPin className="w-4 h-4 text-blue-600" />
-                      <span>{approximateDistance} km away</span>
+                    <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-sm font-semibold text-blue-700">
+                      <IndianRupee className="w-4 h-4" />
+                      <span>{worker.hourlyRate}/hr · {worker.category}</span>
                     </div>
                     {worker.isOnline ? (
                       <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-50 border border-green-100 text-sm font-medium text-green-700">
@@ -125,20 +128,8 @@ export default async function WorkerProfilePage({ params }: { params: { id: stri
           
         </div>
 
-        {/* Action Button */}
-        <div className="pt-6">
-          <button 
-            className="w-full py-4 bg-blue-700 hover:bg-blue-800 text-white font-bold text-lg rounded-xl shadow-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={!worker.isOnline}
-          >
-            Book This Worker
-          </button>
-          {!worker.isOnline && (
-            <p className="text-center text-sm text-gray-500 mt-2">
-              This worker is currently offline and cannot be booked.
-            </p>
-          )}
-        </div>
+        {/* Interactive Booking Flow */}
+        <BookWorkerPanel worker={worker} defaultOpen={book === '1'} />
 
       </div>
     </div>

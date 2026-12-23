@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { syncWebPushIfGranted } from '@/lib/web-push';
 
 interface AuthContextType {
   user: FirebaseUser | null;
@@ -22,6 +23,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
+      if (currentUser?.uid) {
+        syncWebPushIfGranted(currentUser.uid);
+      }
     });
     return () => unsubscribe();
   }, []);

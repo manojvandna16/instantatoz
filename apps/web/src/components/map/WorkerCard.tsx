@@ -76,7 +76,10 @@ export default function WorkerCard({ worker, onClose }: WorkerCardProps) {
       <div className="flex items-center gap-4 text-sm text-gray-500 mb-5">
         <span className="flex items-center gap-1">
           <MapPin className="w-4 h-4 text-green-500" />
-          {worker.distanceKm} km away
+          {worker.distanceKm < 1
+            ? `${Math.max(50, Math.round((worker.distanceKm * 1000) / 50) * 50)} m away`
+            : `${worker.distanceKm} km away`}
+          {typeof worker.etaMinutes === 'number' ? ` (~${worker.etaMinutes}m)` : ''}
         </span>
         <span className="flex items-center gap-1">
           <Briefcase className="w-4 h-4 text-blue-500" />
@@ -95,12 +98,12 @@ export default function WorkerCard({ worker, onClose }: WorkerCardProps) {
         >
           View Profile
         </Link>
-        <button
-          className="py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors"
-          onClick={() => alert('Booking Engine coming soon!')}
+        <Link
+          href={`/workers/${worker.id}?book=1`}
+          className="text-center py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors"
         >
           Book Now
-        </button>
+        </Link>
       </div>
     </div>
   );

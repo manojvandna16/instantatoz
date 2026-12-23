@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import Script from 'next/script';
+import { auth } from '@/lib/firebase';
+import { PaymentBadges } from '@/components/common/PaymentBadges';
 
-// Razorpay types
 declare global {
   interface Window {
     Razorpay: new (options: RazorpayOptions) => RazorpayInstance;
@@ -45,6 +46,7 @@ interface RazorpayButtonProps {
   /** Amount in RUPEES (we convert to paise internally) */
   amountInRupees: number;
   description?: string;
+  jobId?: string;
   /** Pre-fill user details if available */
   prefill?: {
     name?: string;
@@ -65,6 +67,7 @@ interface RazorpayButtonProps {
 export default function RazorpayButton({
   amountInRupees,
   description = 'Instantatoz Service Payment',
+  jobId,
   prefill,
   onSuccess,
   onFailure,
@@ -83,19 +86,32 @@ export default function RazorpayButton({
       return;
     }
 
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      const msg = 'Please log in first to proceed with payment.';
+      setError(msg);
+      onFailure?.(msg);
+      return;
+    }
+
     setLoading(true);
     setError(null);
 
     try {
+      const token = await currentUser.getIdToken();
+
       // STEP 1: Create order on backend
       const orderRes = await fetch('/api/create-order', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
-          amount: amountInRupees * 100, // convert ₹ to paise
+          amount: Math.round(amountInRupees * 100),
           currency: 'INR',
           receipt: `rcpt_${Date.now()}`,
-          notes: { description },
+          notes: { description, ...(jobId ? { jobId } : {}) },
         }),
       });
 
@@ -108,14 +124,14 @@ export default function RazorpayButton({
 
       // STEP 2: Open Razorpay checkout modal
       const options: RazorpayOptions = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID!,
+        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '',
         amount,
         currency,
         name: 'Instantatoz',
         description,
         order_id,
         prefill: prefill || {},
-        theme: { color: '#1d4ed8' }, // Instantatoz blue
+        theme: { color: '#1d4ed8' },
         modal: {
           ondismiss: () => {
             setLoading(false);
@@ -125,13 +141,20 @@ export default function RazorpayButton({
         handler: async (response: RazorpayResponse) => {
           // STEP 3: Verify signature on backend
           try {
+            const freshToken = await currentUser.getIdToken();
             const verifyRes = await fetch('/api/verify-payment', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${freshToken}`,
+              },
               body: JSON.stringify({
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_signature: response.razorpay_signature,
+                amountInRupees,
+                description,
+                jobId,
               }),
             });
 
@@ -184,7 +207,6 @@ export default function RazorpayButton({
 
   return (
     <>
-      {/* Load Razorpay checkout.js */}
       <Script
         src="https://checkout.razorpay.com/v1/checkout.js"
         onLoad={() => setScriptLoaded(true)}
@@ -227,13 +249,16 @@ export default function RazorpayButton({
           </p>
         )}
 
-        <p className="text-xs text-gray-400 flex items-center gap-1">
-          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-          </svg>
-          Secured by Razorpay. UPI, Cards, Net Banking accepted.
-        </p>
+        <div className="space-y-2">
+          <p className="text-xs text-gray-500 flex items-center gap-1">
+            <svg className="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+            Secured by Razorpay. UPI, Cards, Net Banking accepted.
+          </p>
+          <PaymentBadges size="sm" className="justify-start" />
+        </div>
       </div>
     </>
   );

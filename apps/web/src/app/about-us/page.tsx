@@ -136,7 +136,7 @@ export default function AboutPage() {
               'We do not claim government approval, certification, or awards.',
               'We do not claim universal police verification for all workers.',
               'We do not provide insurance unless specifically stated and documented.',
-              'Payment gateway integration will be activated only after proper merchant onboarding.',
+              'All online booking payments are securely processed via Razorpay (UPI, Cards, Net Banking & Wallets).',
             ].map((item) => (
               <div key={item} className="flex items-start gap-2 text-gray-600">
                 <span className="text-blue-500 font-bold flex-shrink-0">•</span>

@@ -56,9 +56,9 @@ export default function RefundPolicyPage() {
             If a User cancels a Job request before any Worker has accepted it, the User is eligible
             for a full refund of the amount paid (less any payment gateway processing charges that
             are non-refundable by the gateway provider, if applicable). The refund will be initiated
-            within <span className="font-semibold">[X] business days</span> of cancellation and
+            within <span className="font-semibold">1–2 business days</span> of cancellation (typically initiated immediately upon valid cancellation) and
             credited to the original payment instrument within{' '}
-            <span className="font-semibold">5–10 working days</span>, subject to bank processing
+            <span className="font-semibold">5–7 working days</span>, subject to bank processing
             times.
           </p>
         </section>
@@ -86,23 +86,22 @@ export default function RefundPolicyPage() {
               </thead>
               <tbody className="text-gray-700">
                 <tr>
-                  <td className="border border-gray-200 px-4 py-2">More than [X] minutes before scheduled start</td>
-                  <td className="border border-gray-200 px-4 py-2">Full refund (less gateway charges)</td>
+                  <td className="border border-gray-200 px-4 py-2">More than 15 minutes before scheduled start (or before worker arrives)</td>
+                  <td className="border border-gray-200 px-4 py-2">Full refund of booking amount (currently 100% automatic before work starts)</td>
                 </tr>
                 <tr className="bg-gray-50">
-                  <td className="border border-gray-200 px-4 py-2">Between [Y] and [X] minutes before scheduled start</td>
-                  <td className="border border-gray-200 px-4 py-2">Partial refund — cancellation fee of [₹Z] applies</td>
+                  <td className="border border-gray-200 px-4 py-2">After worker arrives at site, before Start Work OTP</td>
+                  <td className="border border-gray-200 px-4 py-2">Full refund minus any applicable waiting/travel compensation (waived during promotional launch period, up to ₹50 if shown in-app)</td>
                 </tr>
                 <tr>
-                  <td className="border border-gray-200 px-4 py-2">Less than [Y] minutes before scheduled start</td>
-                  <td className="border border-gray-200 px-4 py-2">Higher cancellation fee; reduced refund</td>
+                  <td className="border border-gray-200 px-4 py-2">After Start Work OTP is verified</td>
+                  <td className="border border-gray-200 px-4 py-2">Non-refundable for hours worked; pro-rata dispute resolution for unworked balance if applicable</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p className="text-gray-700 text-xs leading-relaxed mt-2 text-gray-500">
-            Note: Values in [brackets] are configurable and will be specified in the Platform at
-            the time of cancellation.
+            Note: Any applicable fee breakdown is always shown transparently in the app prior to confirming cancellation.
           </p>
         </section>
 

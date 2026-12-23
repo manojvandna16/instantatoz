@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { Phone, Search, Eye, X, Mail, Clock } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 interface ContactForm {
   id: string;
   name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   phone?: string;
   subject?: string;
@@ -18,25 +21,35 @@ interface ContactForm {
   createdAt: any;
 }
 
+function getContactName(c: ContactForm): string {
+  const full = String(c.name || [c.firstName, c.lastName].filter(Boolean).join(' ')).trim();
+  return full || 'Unknown';
+}
+
 export default function ContactsPage() {
   const [contacts, setContacts] = useState<ContactForm[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<ContactForm | null>(null);
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'contact_forms'), orderBy('createdAt', 'desc'));
+    const getMs = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(String(v || '')) || 0);
+    const q = query(collection(db, 'contact_forms'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setContacts(snap.docs.map(d => ({ id: d.id, ...d.data() } as ContactForm)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as ContactForm));
+      list.sort((a, b) => getMs(b.createdAt) - getMs(a.createdAt));
+      setContacts(list);
       setLoading(false);
     }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   const filtered = contacts.filter(c => {
     const q = search.toLowerCase();
-    return !q || c.name?.toLowerCase().includes(q) || c.email?.toLowerCase().includes(q) || c.phone?.includes(q) || c.subject?.toLowerCase().includes(q);
+    const displayName = getContactName(c).toLowerCase();
+    return !q || displayName.includes(q) || c.email?.toLowerCase().includes(q) || c.phone?.includes(q) || c.subject?.toLowerCase().includes(q);
   });
 
   return (
@@ -71,14 +84,16 @@ export default function ContactsPage() {
                 <tr><td colSpan={6} className="px-4 py-12 text-center text-gray-500">
                   {loading ? 'Loading...' : 'No contact form submissions yet.'}
                 </td></tr>
-              ) : filtered.map(c => (
+              ) : filtered.map(c => {
+                const displayName = getContactName(c);
+                return (
                 <tr key={c.id} className="hover:bg-gray-800/30 transition-colors">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 bg-blue-600/20 rounded-full flex items-center justify-center text-xs font-bold text-blue-400">
-                        {c.name?.[0]?.toUpperCase() ?? '?'}
+                        {displayName[0]?.toUpperCase() ?? '?'}
                       </div>
-                      <span className="text-white font-medium">{c.name || 'Unknown'}</span>
+                      <span className="text-white font-medium">{displayName}</span>
                     </div>
                   </td>
                   <td className="px-4 py-3">
@@ -94,10 +109,18 @@ export default function ContactsPage() {
                     <button onClick={() => setSelected(c)} className="text-xs text-blue-400 hover:text-blue-300 underline">View</button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={contacts.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="messages"
+        />
       </div>
 
       {/* Detail Drawer */}
@@ -114,7 +137,7 @@ export default function ContactsPage() {
               <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-5 divide-y divide-gray-800">
                 <div className="pb-3">
                   <p className="text-xs text-gray-500 mb-1">From</p>
-                  <p className="text-white font-semibold">{selected.name}</p>
+                  <p className="text-white font-semibold">{getContactName(selected)}</p>
                   <p className="text-gray-400 text-sm">{selected.email}</p>
                   {selected.phone && <p className="text-gray-400 text-sm">{selected.phone}</p>}
                 </div>

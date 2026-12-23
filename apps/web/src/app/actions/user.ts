@@ -1,61 +1,72 @@
 'use server';
 
-import { adminDb, adminAuth } from '@/lib/firebase-admin';
+import { adminDb, adminAuth, serializeFirestoreData } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/lib/db';
 
+const DEFAULT_CONSENT = {
+  termsVersion: '2026-08-01',
+  privacyVersion: '2026-08-01',
+};
+
 export async function getOrCreateUserProfile(
-  idToken: string, 
+  idToken: string,
   consentVersions?: { termsVersion: string; privacyVersion: string }
 ) {
   try {
-    // 1. Verify token securely
     const decodedToken = await adminAuth().verifyIdToken(idToken);
     const uid = decodedToken.uid;
     const phone = decodedToken.phone_number || '';
+    const email = decodedToken.email || '';
+    const name = decodedToken.name || (email ? email.split('@')[0] : 'User');
+    const photoUrl = decodedToken.picture || null;
 
-    // 2. Transactionally get or create the user document
     const userRef = adminDb().collection(COLLECTIONS.USERS).doc(uid);
-    const counterRef = adminDb().collection('counters').doc('user');
+    const counterRef = adminDb().collection('counters').doc('users');
 
     const result = await adminDb().runTransaction(async (transaction) => {
-      const userDoc = await transaction.get(userRef);
+      const [userDoc, counterDoc] = await Promise.all([
+        transaction.get(userRef),
+        transaction.get(counterRef),
+      ]);
 
       if (userDoc.exists) {
-        // User already exists, return current data
-        // We only check consent if the user already exists. If terms radically changed, 
-        // we'd prompt them again, but for now we just return.
-        return { isNew: false, data: userDoc.data() };
+        const existing = userDoc.data() || {};
+        // Backfill Google name/email/photo if previously empty
+        const backfill: Record<string, any> = {};
+        if (!existing.uid) backfill.uid = uid;
+        if (!existing.name && name) backfill.name = name;
+        if (!existing.email && email) backfill.email = email;
+        if (!existing.photoUrl && photoUrl) backfill.photoUrl = photoUrl;
+        if (Object.keys(backfill).length > 0) {
+          backfill.updatedAt = FieldValue.serverTimestamp();
+          transaction.update(userRef, backfill);
+        }
+        return { isNew: false, data: { ...existing, ...backfill } };
       }
 
-      // If user does not exist, they MUST provide consent during the flow.
-      if (!consentVersions) {
-        throw new Error('Mandatory legal consent missing for new user.');
-      }
-
-      // 3. User does not exist, get counter and increment
-      const counterDoc = await transaction.get(counterRef);
-      let count = 1;
-      if (counterDoc.exists) {
-        count = (counterDoc.data()?.value || 0) + 1;
-      }
-      
+      const versions = consentVersions || DEFAULT_CONSENT;
+      const count = (counterDoc.exists ? counterDoc.data()?.value || 0 : 0) + 1;
       transaction.set(counterRef, { value: count }, { merge: true });
 
-      // 4. Format userNumber
       const userNumber = `USR-${count.toString().padStart(6, '0')}`;
-
-      // 5. Create user profile with consent
       const newUserData = {
         id: uid,
-        phone: phone,
+        uid,
         userNumber,
+        name,
+        email,
+        phone,
+        photoUrl,
+        profilePhoto: photoUrl,
         status: 'ACTIVE',
+        hasWorkerProfile: false,
+        activeMode: 'customer',
         consent: {
           termsAccepted: true,
           privacyPolicyAccepted: true,
-          termsVersion: consentVersions.termsVersion,
-          privacyVersion: consentVersions.privacyVersion,
+          termsVersion: versions.termsVersion,
+          privacyVersion: versions.privacyVersion,
           acceptedAt: FieldValue.serverTimestamp(),
         },
         createdAt: FieldValue.serverTimestamp(),
@@ -63,13 +74,78 @@ export async function getOrCreateUserProfile(
       };
 
       transaction.set(userRef, newUserData);
-
       return { isNew: true, data: newUserData };
     });
 
-    return { success: true, result };
+    return { success: true, result: serializeFirestoreData(result) };
   } catch (error: any) {
     console.error('[UserAction] Failed to get or create user profile:', error);
+    return { success: false, error: error.message };
+  }
+}
+
+export async function updateUserContactProfile(
+  idToken: string,
+  payload: {
+    name?: string;
+    phone?: string;
+    address?: {
+      country?: string;
+      state?: string;
+      district?: string;
+      tehsil?: string;
+      villageOrWard?: string;
+      locality?: string;
+    };
+    addressString?: string;
+  }
+) {
+  try {
+    const decoded = await adminAuth().verifyIdToken(idToken);
+    const uid = decoded.uid;
+
+    const updates: Record<string, any> = {
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    if (typeof payload.name === 'string' && payload.name.trim()) {
+      updates.name = payload.name.trim();
+    }
+    if (typeof payload.phone === 'string') {
+      updates.phone = payload.phone.trim();
+    }
+    if (payload.address && typeof payload.address === 'object') {
+      updates.address = payload.address;
+    }
+    if (typeof payload.addressString === 'string') {
+      updates.addressString = payload.addressString.trim();
+    }
+
+    const db = adminDb();
+    await db.collection(COLLECTIONS.USERS).doc(uid).set(updates, { merge: true });
+
+    // Also mirror updated contact details to worker profile if registered
+    const workerRef = db.collection(COLLECTIONS.WORKERS).doc(uid);
+    const workerSnap = await workerRef.get();
+    if (workerSnap.exists && workerSnap.data()?.verificationStatus !== 'DELETED') {
+      const workerUpdates: Record<string, any> = {
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (updates.name) workerUpdates.name = updates.name;
+      if (typeof updates.phone === 'string') workerUpdates.phone = updates.phone;
+      if (updates.addressString) workerUpdates.addressString = updates.addressString;
+      if (updates.address) {
+        workerUpdates.registeredLocation = {
+          state: updates.address.state || '',
+          district: updates.address.district || '',
+          tehsil: updates.address.tehsil || '',
+          village: updates.address.villageOrWard || '',
+        };
+      }
+      await workerRef.set(workerUpdates, { merge: true });
+    }
+    return { success: true };
+  } catch (error: any) {
+    console.error('[UserAction] updateUserContactProfile error:', error);
     return { success: false, error: error.message };
   }
 }

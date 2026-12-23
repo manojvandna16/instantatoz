@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
+import { serviceCategories } from '@/config/site';
 
-const BASE_URL = 'https://instantatoz.online';
+const BASE_URL = 'https://www.instantatoz.online';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticPages = [
@@ -34,20 +35,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: '/sitemap', priority: 0.2 },
   ];
 
-  const categoryPages = [
-    'computer-office-work',
-    'healthcare-assistance',
-    'education-tutoring',
-    'labour-construction',
-    'cleaning-maintenance',
-    'delivery-transport',
-    'domestic-work',
-    'agriculture-gardening',
-    'hotel-event-tourism',
-    'retail-store-work',
-    'skilled-services',
-    'other-local-work',
-  ];
+  const categoryPages = serviceCategories.map((c) => c.slug);
 
   return [
     ...staticPages.map(({ path, priority }) => ({

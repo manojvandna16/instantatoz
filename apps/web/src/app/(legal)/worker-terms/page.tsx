@@ -54,24 +54,26 @@ export default function WorkerTermsPage() {
           </p>
           <ul className="space-y-2 text-gray-700 text-sm leading-relaxed list-disc pl-6">
             <li>Be at least 18 years of age.</li>
-            <li>Possess a valid mobile number linked to an Indian SIM card for OTP verification.</li>
-            <li>Complete the Worker registration form accurately with your name, photograph, and skill categories.</li>
-            <li>Submit the required identity and verification documents as specified in the Worker Verification Policy.</li>
+            <li>Sign in with a valid Google Account and maintain an active 10-digit Indian mobile number (with Call/WhatsApp availability) for verification and customer coordination.</li>
+            <li>Possess basic knowledge of operating a smartphone and mobile apps (Google Maps navigation, OTP confirmation, Online/Offline duty toggles, and notifications).</li>
+            <li>Complete the Worker registration form accurately with your name, live selfie photograph, local address, and active work categories (no document files are uploaded online during signup).</li>
+            <li>Appear for physical/in-person verification when invited via Call, Email, or WhatsApp and bring your original Government ID and category-specific documents as specified in the Worker Verification Policy.</li>
             <li>Provide valid bank account or UPI details for receiving payouts.</li>
           </ul>
         </section>
 
         {/* 2. Eligibility */}
         <section>
-          <h2 className="text-xl font-bold text-gray-900 mb-3">2. Eligibility</h2>
+          <h2 className="text-xl font-bold text-gray-900 mb-3">2. Eligibility &amp; Local Priority</h2>
           <p className="text-gray-700 leading-relaxed mb-3">
-            You are eligible to register as a Worker only if:
+            Local residents within active District/Block zones receive first priority during onboarding and verification. You are eligible to register as a Worker only if:
           </p>
           <ul className="space-y-2 text-gray-700 text-sm leading-relaxed list-disc pl-6">
-            <li>You are a citizen or legal resident of India with the right to work.</li>
+            <li>You are a citizen or legal resident of India with the right to work (with priority preference to local residents).</li>
+            <li>You have basic working knowledge of smartphones, internet access, Google Maps, and app usage.</li>
             <li>You are not currently banned or suspended from the Platform.</li>
             <li>You have not been convicted of a criminal offence that would make you unsuitable to work with members of the public (disclosure is required).</li>
-            <li>You have the physical capability and appropriate skills to perform the services in your selected categories.</li>
+            <li>You have the physical capability and appropriate skills to perform the services in your selected categories (note: medical/healthcare services are temporarily disabled on the Platform).</li>
             <li>You agree to maintain your profile, availability status, and skill details accurately and up to date.</li>
           </ul>
         </section>
@@ -170,7 +172,7 @@ export default function WorkerTermsPage() {
           <ul className="space-y-2 text-gray-700 text-sm leading-relaxed list-disc pl-6">
             <li><span className="font-semibold">Cancellation after acceptance:</span> Reduces your reliability rating and may affect future job allocation.</li>
             <li><span className="font-semibold">No-show (failure to arrive without cancellation):</span> Results in an automatic negative rating, and repeated no-shows may lead to account suspension.</li>
-            <li><span className="font-semibold">Repeated cancellations:</span> More than [X] cancellations within [Y] days may result in temporary restriction of job acceptance privileges.</li>
+            <li><span className="font-semibold">Repeated cancellations:</span> 3 or more unexcused cancellations within 7 days may result in temporary restriction of job acceptance privileges.</li>
           </ul>
           <p className="text-gray-700 leading-relaxed mt-3">
             Cancellations due to genuine emergencies should be reported to support at{' '}

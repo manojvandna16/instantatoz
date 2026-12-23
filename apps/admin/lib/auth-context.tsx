@@ -1,9 +1,17 @@
-// lib/auth-context.tsx — Admin Auth Context (lazy Firebase initialization)
+// lib/auth-context.tsx — Admin Auth Context (Email/Password, Google Sign-In, Password Reset)
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth';
-import { getFirebaseAuth, getFirebaseDb } from './firebase';
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
+  sendPasswordResetEmail,
+  signOut,
+  User,
+} from 'firebase/auth';
+import { getFirebaseAuth } from './firebase';
 import { isAdminRole } from './roles';
 import type { AdminUser } from '@/types';
 
@@ -12,6 +20,8 @@ interface AuthContextType {
   adminUser: AdminUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -20,8 +30,31 @@ const AuthContext = createContext<AuthContextType>({
   adminUser: null,
   loading: true,
   login: async () => {},
+  loginWithGoogle: async () => {},
+  resetPassword: async () => {},
   logout: async () => {},
 });
+
+async function establishAdminSession(firebaseUser: User) {
+  await firebaseUser.getIdTokenResult(true);
+  const idTokenResult = await firebaseUser.getIdTokenResult();
+  const claims = idTokenResult.claims;
+  if (claims.admin !== true || !isAdminRole(claims.role)) {
+    await signOut(getFirebaseAuth());
+    throw new Error('Access denied. This account is not authorized as an admin.');
+  }
+
+  const token = await firebaseUser.getIdToken();
+  const sessionResponse = await fetch('/api/auth/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  if (!sessionResponse.ok) {
+    const data = await sessionResponse.json().catch(() => ({ error: 'Session creation failed' }));
+    throw new Error(data.error || 'Failed to create session');
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -64,24 +97,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (email: string, password: string) => {
     const firebaseAuth = getFirebaseAuth();
     const cred = await signInWithEmailAndPassword(firebaseAuth, email, password);
-    await cred.user.getIdTokenResult(true);
-    const idTokenResult = await cred.user.getIdTokenResult();
-    const claims = idTokenResult.claims;
-    if (claims.admin !== true || !isAdminRole(claims.role)) {
-      await signOut(firebaseAuth);
-      throw new Error('Access denied. This account is not authorized as an admin.');
-    }
+    await establishAdminSession(cred.user);
+  };
 
-    const token = await cred.user.getIdToken();
-    const sessionResponse = await fetch('/api/auth/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
-    });
-    if (!sessionResponse.ok) {
-      const data = await sessionResponse.json().catch(() => ({ error: 'Session creation failed' }));
-      throw new Error(data.error || 'Failed to create session');
-    }
+  const loginWithGoogle = async () => {
+    const firebaseAuth = getFirebaseAuth();
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await signInWithPopup(firebaseAuth, provider);
+    await establishAdminSession(cred.user);
+  };
+
+  const resetPassword = async (email: string) => {
+    const firebaseAuth = getFirebaseAuth();
+    await sendPasswordResetEmail(firebaseAuth, email.trim());
   };
 
   const logout = async () => {
@@ -91,7 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, adminUser, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, adminUser, loading, login, loginWithGoogle, resetPassword, logout }}>
       {children}
     </AuthContext.Provider>
   );

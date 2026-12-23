@@ -34,19 +34,19 @@ export default function GrievanceRedressalPage() {
         </section>
 
         <section>
-          <h2 className="font-jakarta font-bold text-xl text-gray-900 mb-3">2. Grievance Officer</h2>
+          <h2 className="font-jakarta font-bold text-xl text-gray-900 mb-3">2. Grievance Redressal Desk</h2>
           <div className="bg-gray-50 rounded-xl p-5 border border-gray-200 space-y-2">
-            <p><span className="font-semibold text-gray-900">Name:</span> [To be appointed — details will be published upon finalisation]</p>
+            <p><span className="font-semibold text-gray-900">Contact Desk:</span> Instantatoz Compliance &amp; Grievance Desk (Designated Officer details will be published here)</p>
             <p><span className="font-semibold text-gray-900">Email:</span>{' '}
               <a href="mailto:support@instantatoz.online" className="text-blue-600 hover:underline">
                 support@instantatoz.online
               </a>
             </p>
-            <p><span className="font-semibold text-gray-900">Business Address:</span> [To be updated upon business registration completion]</p>
+            <p><span className="font-semibold text-gray-900">Operating Region:</span> Uttarkashi, Uttarakhand, India (Registered office address will be published upon corporate filing)</p>
             <p><span className="font-semibold text-gray-900">Available:</span> Monday to Saturday, 9:00 AM – 6:00 PM IST (excluding public holidays)</p>
           </div>
           <p className="mt-3 text-xs text-gray-500">
-            As required under Rule 3(2) of the IT (Intermediary Guidelines) Rules, 2021, the Grievance Officer's name and contact details will be prominently published on this page and updated as applicable.
+            As required under Rule 3(2) of the IT (Intermediary Guidelines) Rules, 2021, the named Grievance Officer&apos;s details will be published prominently on this page prior to formal corporate registration.
           </p>
         </section>
 

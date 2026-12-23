@@ -21,9 +21,9 @@ const sections = [
     color: 'bg-blue-50 border-blue-200',
     iconBg: 'bg-blue-100 text-blue-700',
     content: [
-      'Every worker who registers on Instantatoz must submit a valid government-issued photo ID — typically an Aadhaar Card — along with a clear recent photograph.',
-      'Our platform team reviews submitted documents before activating a worker account. Workers whose documents appear invalid or mismatched are not activated.',
-      'For skilled service categories (electricians, plumbers, healthcare workers), we request additional qualification or experience documents where applicable.',
+      'Every worker who registers on Instantatoz submits a clear live Selfie photograph online and undergoes verification before account activation (local residents receive priority onboarding).',
+      'No ID documents are uploaded online at signup — instead, our team invites workers via Call, Email, or WhatsApp with a scheduled time and venue to inspect their original Government Photo ID (such as Masked Aadhaar, PAN, Voter ID, or Driving Licence).',
+      'For specialized categories (electricians, plumbers, delivery drivers, tutors, domestic helpers), category-specific qualification, driving licence, or police verification documents are checked in person.',
     ],
     disclaimer:
       'Important: Verification requirements may vary by service category. We verify the identity documents submitted by workers but cannot independently verify the authenticity of all credentials or professional claims. We do not claim universal police verification for all workers on the platform. Customers should exercise their own judgment and take appropriate precautions.',
@@ -35,7 +35,7 @@ const sections = [
     iconBg: 'bg-emerald-100 text-emerald-700',
     content: [
       'The Instantatoz platform uses a One-Time Password (OTP) system to verify that the correct worker has arrived at your location before any work begins.',
-      'After a worker accepts your job, you will receive an OTP on your registered mobile number. Share this OTP with the worker only after physically confirming they are the assigned person and are present at your location.',
+      'After a worker accepts your job, a 4-digit Start OTP is visible inside your booking screen. Share this OTP with the worker only after physically confirming they are the assigned person and are present at your location.',
       'The worker enters the OTP into the worker app. This action starts the server-controlled work timer. Billing begins from this moment — not from job acceptance.',
       'This mechanism protects customers from being billed for work that has not started and creates an auditable work-start record.',
     ],

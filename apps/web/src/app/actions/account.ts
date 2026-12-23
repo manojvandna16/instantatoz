@@ -9,17 +9,44 @@ export async function stopBeingWorker(idToken: string) {
     const decoded = await verifyIdToken(idToken);
     const uid = decoded.uid;
 
-    const workerRef = adminDb().collection(COLLECTIONS.WORKERS).doc(uid);
-    
-    // Stop being a worker means removing capability, not deleting customer profile
-    await workerRef.update({
-      status: 'DELETED',
-      isOnline: false,
-      name: 'Anonymized Worker',
-      profilePhoto: '',
-      phone: 'Anonymized',
-      updatedAt: FieldValue.serverTimestamp()
-    });
+    const db = adminDb();
+    const workerRef = db.collection(COLLECTIONS.WORKERS).doc(uid);
+    const userRef = db.collection(COLLECTIONS.USERS).doc(uid);
+
+    // Stop being a worker cleanly (frees geo queries, clears verificationStatus, preserves customer profile)
+    const workerSnap = await workerRef.get();
+    if (workerSnap.exists) {
+      await workerRef.update({
+        status: 'DELETED',
+        verificationStatus: 'DELETED',
+        isOnline: false,
+        activeJobId: null,
+        geohash: FieldValue.delete(),
+        liveLocation: FieldValue.delete(),
+        name: 'Anonymized Worker',
+        profilePhoto: '',
+        profileUrl: '',
+        phone: 'Anonymized',
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+
+    // Clear worker device push tokens and reset user's worker flags
+    const devSnap = await workerRef.collection('devices').get();
+    if (!devSnap.empty) {
+      const batch = db.batch();
+      devSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+
+    await userRef.set(
+      {
+        hasWorkerProfile: false,
+        activeMode: 'customer',
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
 
     return { success: true };
   } catch (err: any) {
@@ -34,32 +61,51 @@ export async function deleteFullAccount(idToken: string) {
     const uid = decoded.uid;
 
     // We must process Firestore BEFORE deleting the Auth user
-    const userRef = adminDb().collection(COLLECTIONS.USERS).doc(uid);
-    const workerRef = adminDb().collection(COLLECTIONS.WORKERS).doc(uid);
+    const db = adminDb();
+    const userRef = db.collection(COLLECTIONS.USERS).doc(uid);
+    const workerRef = db.collection(COLLECTIONS.WORKERS).doc(uid);
 
     // 1. Soft Delete / Anonymize Customer Profile
     const userDoc = await userRef.get();
     if (userDoc.exists) {
       await userRef.update({
         status: 'DELETED',
+        hasWorkerProfile: false,
+        activeMode: 'customer',
         phone: 'Anonymized',
         email: FieldValue.delete(),
-        updatedAt: FieldValue.serverTimestamp()
+        updatedAt: FieldValue.serverTimestamp(),
       });
     }
 
-    // 2. Soft Delete / Anonymize Worker Profile
+    // 2. Soft Delete / Anonymize Worker Profile & clear location/devices
     const workerDoc = await workerRef.get();
     if (workerDoc.exists) {
       await workerRef.update({
         status: 'DELETED',
+        verificationStatus: 'DELETED',
         isOnline: false,
+        activeJobId: null,
+        geohash: FieldValue.delete(),
+        liveLocation: FieldValue.delete(),
         name: 'Anonymized Worker',
         profilePhoto: '',
+        profileUrl: '',
         phone: 'Anonymized',
         email: FieldValue.delete(),
-        updatedAt: FieldValue.serverTimestamp()
+        updatedAt: FieldValue.serverTimestamp(),
       });
+    }
+
+    const [uDevs, wDevs] = await Promise.all([
+      userRef.collection('devices').get(),
+      workerRef.collection('devices').get(),
+    ]);
+    if (!uDevs.empty || !wDevs.empty) {
+      const batch = db.batch();
+      uDevs.docs.forEach((d) => batch.delete(d.ref));
+      wDevs.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
     }
 
     // 3. Delete Firebase Auth User (prevents future logins)

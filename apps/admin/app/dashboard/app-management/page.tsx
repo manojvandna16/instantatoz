@@ -84,7 +84,19 @@ export default function AppManagementPage() {
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-gray-500">Node.js</span>
-              <span className="text-white font-medium">18.x LTS</span>
+              <span className="text-white font-medium">22.x / 24.x LTS</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">Web URL</span>
+              <a href="https://www.instantatoz.online" target="_blank" rel="noopener" className="text-blue-400 hover:underline text-xs">
+                www.instantatoz.online
+              </a>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-500">Admin URL</span>
+              <a href="https://admin-five-indol-25.vercel.app" target="_blank" rel="noopener" className="text-purple-400 hover:underline text-xs">
+                admin-five-indol-25
+              </a>
             </div>
           </div>
           <div className="mt-4">
@@ -115,7 +127,7 @@ export default function AppManagementPage() {
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-gray-500">Plan</span>
-              <span className="text-white font-medium">Blaze (Pay-as-go)</span>
+              <span className="text-white font-medium">Spark ($0) / Blaze Ready</span>
             </div>
           </div>
           <div className="mt-4">

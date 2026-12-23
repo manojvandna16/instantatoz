@@ -96,9 +96,9 @@ export default function CancellationPolicyPage() {
                   applicable fee depends on the time elapsed since acceptance:
                 </p>
                 <ul className="space-y-1 text-gray-700 text-xs leading-relaxed list-disc pl-5">
-                  <li>Within [X] minutes of acceptance: Minimal or no cancellation fee.</li>
-                  <li>After [X] minutes: A fixed cancellation fee of [₹Y] applies.</li>
-                  <li>After Worker is confirmed en route: Higher cancellation fee.</li>
+                  <li>Within 5 minutes of acceptance or before dispatch: No cancellation fee (full refund).</li>
+                  <li>More than 5 minutes after worker is en route: Currently ₹0 during launch (or up to ₹50 travel allowance if displayed in-app before cancelling).</li>
+                  <li>After Worker arrives at site: Subject to site-visit cancellation fee if displayed prior to confirmation.</li>
                 </ul>
                 <p className="text-gray-500 text-xs mt-2">Specific amounts are configured in the Platform and shown at the time of cancellation.</p>
               </div>
@@ -211,7 +211,7 @@ export default function CancellationPolicyPage() {
               <tbody className="text-gray-700">
                 <tr>
                   <td className="border border-gray-200 px-4 py-2">User</td>
-                  <td className="border border-gray-200 px-4 py-2">[X] cancellations in [Y] days</td>
+                  <td className="border border-gray-200 px-4 py-2">3 or more unexcused cancellations in 7 days</td>
                   <td className="border border-gray-200 px-4 py-2">Warning issued</td>
                 </tr>
                 <tr className="bg-gray-50">
@@ -221,7 +221,7 @@ export default function CancellationPolicyPage() {
                 </tr>
                 <tr>
                   <td className="border border-gray-200 px-4 py-2">Worker</td>
-                  <td className="border border-gray-200 px-4 py-2">[X] cancellations in [Y] days</td>
+                  <td className="border border-gray-200 px-4 py-2">3 or more cancellations in 7 days</td>
                   <td className="border border-gray-200 px-4 py-2">Rating reduction, deprioritised in matching</td>
                 </tr>
                 <tr className="bg-gray-50">

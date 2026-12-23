@@ -5,8 +5,8 @@ import { HowItWorksSection } from '@/components/home/HowItWorksSection';
 import { ForUsersSection } from '@/components/home/ForUsersSection';
 import { ForWorkersSection } from '@/components/home/ForWorkersSection';
 import { WhyInstantatozSection } from '@/components/home/WhyInstantatozSection';
-import { MobileAppsSection } from '@/components/home/MobileAppsSection';
 import { PricingPreviewSection } from '@/components/home/PricingPreviewSection';
+import { MobileAppsSection } from '@/components/home/MobileAppsSection';
 import { FAQPreviewSection } from '@/components/home/FAQPreviewSection';
 import { CTASection } from '@/components/home/CTASection';
 import { siteConfig } from '@/config/site';
@@ -26,7 +26,6 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
-      {/* JSON-LD: Organization schema */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

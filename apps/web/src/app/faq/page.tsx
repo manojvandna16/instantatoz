@@ -28,7 +28,7 @@ const faqs = [
     items: [
       {
         q: 'How do I hire a worker on Instantatoz?',
-        a: 'Through the Instantatoz User App (coming soon): select your service category, enter job details (location, number of workers, expected hours, start time), and post the job. Nearby eligible workers who are online will receive a notification and can accept your job.',
+        a: 'Open www.instantatoz.online (or install the WebApp to your home screen), go to Post a Job, choose your district, block, category, hours, and confirm booking. Verified workers nearby are notified immediately and you receive your Start & End OTPs inside the booking page.',
       },
       {
         q: 'Can I hire multiple workers for the same job?',
@@ -60,7 +60,7 @@ const faqs = [
       },
       {
         q: 'How does payment work?',
-        a: 'Payment is processed through the platform after work completion. Supported methods include UPI, Credit/Debit Cards, Net Banking, and Wallets. Payment gateway integration will be enabled after merchant onboarding. All charges are shown before you confirm payment.',
+        a: 'Booking payment is processed securely at confirmation via Razorpay (UPI, Credit/Debit Cards, Net Banking, and Wallets), and protected with 4-digit Start and End OTPs so funds release only on verified completion.',
       },
       {
         q: 'How are refunds handled?',
@@ -73,15 +73,15 @@ const faqs = [
     items: [
       {
         q: 'How can I become a worker on Instantatoz?',
-        a: 'Register via the Instantatoz Worker App (coming soon) using your mobile number and OTP. Complete your profile, select your category and skills, upload required documents, enter your availability and hourly rate, and submit for verification. After activation, you can go online and receive job notifications.',
+        a: 'Open Become a Worker → Register Now on www.instantatoz.online, sign in with your Google account, fill in your contact number, district, block and active work categories, take 1 live Selfie photo, and submit. No document upload is needed online — our team will call/email/WhatsApp you with date, time & place for in-person document check (local residents receive first priority; basic smartphone & app knowledge is required).',
       },
       {
         q: 'What documents do workers need?',
-        a: 'A government-issued identity document (Aadhaar, PAN, Voter ID, Driving Licence, or Passport), a profile photo, and bank account / UPI details for payout. Category-specific documents may also be required (e.g., driving licence for delivery workers).',
+        a: 'Online signup requires ONLY 1 live Selfie photo. When invited via Call, Email, or WhatsApp for verification, bring original + photocopy of your Government Photo ID (Masked Aadhaar Card, PAN Card, Voter ID, or Driving Licence), local residence proof, bank passbook/UPI details, and category-specific proof (such as Driving Licence for Delivery/Transport, Education/Computer certificates, or Police Verification for Domestic Work).',
       },
       {
         q: 'How are workers verified?',
-        a: 'Workers submit identity documents and profile information during registration. The Instantatoz team reviews and verifies submissions before activation. Verification requirements may vary by category. We do not claim universal police verification for all workers on the platform.',
+        a: 'Local residents receive priority onboarding. Workers register online with a live Selfie photo and are then invited via Call, Email, or WhatsApp with a specific date, time, and verification venue to present their original identity and category documents in person before Admin activates their account.',
       },
       {
         q: 'How does Instantatoz earn money?',

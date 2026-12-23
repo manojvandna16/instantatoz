@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { getFirebaseDb } from '@/lib/firebase';
 import {
   RotateCcw, Search, Filter, ChevronDown, X, AlertTriangle,
   CheckCircle2, Clock, XCircle, RefreshCw, IndianRupee, Shield
@@ -45,8 +47,11 @@ export default function RefundsPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selected, setSelected] = useState<Refund | null>(null);
   const [showInitiate, setShowInitiate] = useState(false);
+  const [drawerActionLoading, setDrawerActionLoading] = useState(false);
+  const [drawerActionError, setDrawerActionError] = useState<string | null>(null);
 
   // For initiating refund
+  const [refundablePayments, setRefundablePayments] = useState<Array<{ id: string; customerName: string; grossAmount: number; category?: string }>>([]);
   const [selectedPaymentId, setSelectedPaymentId] = useState('');
   const [refundAmountInput, setRefundAmountInput] = useState('');
   const [refundReason, setRefundReason] = useState('');
@@ -55,7 +60,23 @@ export default function RefundsPage() {
 
   const canManage = adminUser?.role === 'SUPER_ADMIN' || adminUser?.role === 'FINANCE_ADMIN';
 
-  useEffect(() => { loadRefunds(); }, []);
+  useEffect(() => {
+    loadRefunds();
+    getDocs(query(collection(getFirebaseDb(), 'payments'), orderBy('createdAt', 'desc'), limit(100)))
+      .then((snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) }))
+          .filter((p) => !p.id.startsWith('mock_') && ['CAPTURED', 'PARTIALLY_REFUNDED'].includes(p.status))
+          .map((p) => ({
+            id: p.gatewayTransactionId || p.id,
+            customerName: p.customerName || 'Customer',
+            grossAmount: Math.max(0, (p.grossAmount || 0) - (p.refundAmount || 0)),
+            category: p.category || '',
+          }));
+        setRefundablePayments(list);
+      })
+      .catch(() => {});
+  }, []);
 
   async function loadRefunds() {
     setLoading(true);
@@ -240,7 +261,7 @@ export default function RefundsPage() {
                       </td>
                       <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">{formatDate(r.initiatedAt, false)}</td>
                       <td className="px-4 py-3 text-center">
-                        <button onClick={() => setSelected(r)} className="text-xs text-blue-400 hover:text-blue-300 underline">View</button>
+                        <button onClick={() => { setSelected(r); setDrawerActionError(null); }} className="text-xs text-blue-400 hover:text-blue-300 underline">View</button>
                       </td>
                     </tr>
                   );
@@ -292,6 +313,52 @@ export default function RefundsPage() {
                 <Row label="Refund Amount" value={`-${formatCurrency(selected.refundAmount)}`} valueClass="text-red-400" />
                 <Row label="Net" value={formatCurrency(selected.originalAmount - selected.refundAmount)} valueClass="text-white font-bold" />
               </Section>
+
+              {canManage && (selected.status === 'PENDING' || selected.status === 'FAILED') && (
+                <div className="border border-amber-500/20 bg-amber-500/5 rounded-xl p-4 space-y-3">
+                  <p className="text-xs text-amber-300">
+                    Process this refund via Razorpay directly for customer <strong className="text-white">{selected.customerName}</strong>.
+                  </p>
+                  {drawerActionError && (
+                    <p className="text-xs text-red-400">{drawerActionError}</p>
+                  )}
+                  <button
+                    disabled={drawerActionLoading}
+                    onClick={async () => {
+                      if (!confirm(`Process Razorpay refund of ₹${selected.refundAmount} for ${selected.paymentId}?`)) return;
+                      setDrawerActionLoading(true);
+                      setDrawerActionError(null);
+                      try {
+                        const res = await fetch('/api/finance/refunds', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            existingRefundId: selected.id,
+                            paymentId: selected.paymentId,
+                            refundAmount: selected.refundAmount,
+                            originalAmount: selected.originalAmount,
+                            reason: selected.reason || 'Admin approved refund',
+                            jobId: selected.jobId,
+                            customerId: selected.customerId,
+                            customerName: selected.customerName,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || 'Refund failed');
+                        setSelected(null);
+                        await loadRefunds();
+                      } catch (err: any) {
+                        setDrawerActionError(err.message);
+                      } finally {
+                        setDrawerActionLoading(false);
+                      }
+                    }}
+                    className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-medium py-2.5 rounded-lg transition-colors"
+                  >
+                    {drawerActionLoading ? 'Processing via Razorpay...' : 'Process Razorpay Refund Now'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -311,6 +378,28 @@ export default function RefundsPage() {
             </div>
 
             <div className="space-y-4">
+              {refundablePayments.length > 0 && (
+                <div>
+                  <label className="text-sm text-gray-400 block mb-1.5">Select Recent Captured Payment</label>
+                  <select
+                    value={selectedPaymentId}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setSelectedPaymentId(val);
+                      const found = refundablePayments.find(p => p.id === val);
+                      if (found) setRefundAmountInput(String(found.grossAmount));
+                    }}
+                    className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500"
+                  >
+                    <option value="">Choose payment or enter ID below...</option>
+                    {refundablePayments.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.customerName} · ₹{p.grossAmount} ({p.category || p.id.slice(0, 14)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="text-sm text-gray-400 block mb-1.5">Razorpay Payment ID *</label>
                 <input

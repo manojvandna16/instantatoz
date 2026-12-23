@@ -1,22 +1,46 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, doc, getDoc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
-import { FileText, Search, Eye, X, Clock, CheckCircle2, XCircle, MapPin, Briefcase } from 'lucide-react';
+import { FileText, Search, Eye, X, Clock, CheckCircle2, XCircle, MapPin, Briefcase, RotateCcw, Ban } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
+import { getJobScheduleDisplay } from '@/lib/job-schedule';
+import NearbyDispatchPanel from '@/components/jobs/NearbyDispatchPanel';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
+
+function getMillis(val: any): number {
+  if (!val) return 0;
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  const parsed = Date.parse(String(val));
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
 
 interface JobRequest {
   id: string;
-  userName: string;
-  userPhone: string;
-  userId: string;
+  jobNumber?: string;
+  userName?: string;
+  userPhone?: string;
+  userId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerId?: string;
   category: string;
+  description?: string;
   status: string;
+  scheduleType?: string;
+  scheduledDate?: string | null;
+  scheduledTime?: string | null;
+  scheduleLabel?: string | null;
+  address?: string;
   location?: { district?: string; city?: string; state?: string; address?: string };
-  requestedWorkers: number;
-  expectedHours: number;
-  estimatedAmount: number;
+  requestedWorkers?: number;
+  requiredWorkers?: number;
+  expectedHours?: number;
+  estimatedHours?: number;
+  estimatedAmount?: number;
+  totalAmount?: number;
   finalAmount?: number;
   createdAt: any;
   completedAt?: any;
@@ -25,8 +49,12 @@ interface JobRequest {
 }
 
 const STATUS_STYLES: Record<string, string> = {
+  PAYMENT_PENDING: 'bg-gray-500/20 text-gray-400',
   SEARCHING: 'bg-amber-500/20 text-amber-400',
+  FINDING_WORKERS: 'bg-amber-500/20 text-amber-400',
   ACCEPTED: 'bg-blue-500/20 text-blue-400',
+  WORKER_ASSIGNED: 'bg-blue-500/20 text-blue-400',
+  FULLY_ASSIGNED: 'bg-blue-500/20 text-blue-400',
   IN_PROGRESS: 'bg-indigo-500/20 text-indigo-400',
   WORKER_ARRIVING: 'bg-blue-600/20 text-blue-300',
   WORKER_ARRIVED: 'bg-purple-500/20 text-purple-400',
@@ -35,6 +63,7 @@ const STATUS_STYLES: Record<string, string> = {
   CANCELLED: 'bg-red-500/20 text-red-400',
   BROADCASTING: 'bg-amber-500/20 text-amber-400',
   DISPUTED: 'bg-orange-500/20 text-orange-400',
+  NEEDS_RESOLUTION: 'bg-orange-500/20 text-orange-400',
   REFUNDED: 'bg-pink-500/20 text-pink-400',
 };
 
@@ -43,23 +72,72 @@ export default function JobRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [scheduleFilter, setScheduleFilter] = useState<'ALL' | 'INSTANT' | 'SCHEDULED'>('ALL');
   const [selected, setSelected] = useState<JobRequest | null>(null);
+  const [selectedPhone, setSelectedPhone] = useState<string>('—');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'jobs'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'jobs'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setJobs(snap.docs.map(d => ({ id: d.id, ...d.data() } as JobRequest)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as JobRequest));
+      list.sort((a, b) => getMillis(b.createdAt) - getMillis(a.createdAt));
+      setJobs(list);
       setLoading(false);
-    });
+    }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
+
+  useEffect(() => {
+    if (!selected?.id) {
+      setSelectedPhone('—');
+      return;
+    }
+    const inlinePhone = selected.customerPhone || selected.userPhone;
+    setSelectedPhone(inlinePhone || 'Loading...');
+    const db = getFirebaseDb();
+    getDoc(doc(db, 'jobs', selected.id, 'private', 'secrets'))
+      .then((snap) => {
+        const sPhone = snap.exists() ? snap.data()?.customerPhone : null;
+        setSelectedPhone(sPhone || inlinePhone || '—');
+      })
+      .catch(() => setSelectedPhone(inlinePhone || '—'));
+  }, [selected?.id, selected?.customerPhone, selected?.userPhone]);
+
+  async function handleJobAction(jobId: string, action: 'CANCEL' | 'REOPEN_SEARCH') {
+    const reason = action === 'CANCEL' ? prompt('Enter cancellation reason:') : '';
+    if (action === 'CANCEL' && reason === null) return;
+    setActionLoading(true);
+    try {
+      const res = await fetch(`/api/jobs/${jobId}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update job');
+      setSelected(prev => (prev && prev.id === jobId ? { ...prev, status: data.status } : prev));
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setActionLoading(false);
+    }
+  }
 
   const filtered = jobs.filter(j => {
     const q = search.toLowerCase();
-    const searchOk = !q || j.userName?.toLowerCase().includes(q) || j.userPhone?.includes(q) || j.category?.toLowerCase().includes(q) || j.id.includes(q);
+    const cName = (j.customerName || j.userName || '').toLowerCase();
+    const cPhone = j.customerPhone || j.userPhone || '';
+    const searchOk = !q || cName.includes(q) || cPhone.includes(q) || j.category?.toLowerCase().includes(q) || j.id.toLowerCase().includes(q) || (j.jobNumber || '').toLowerCase().includes(q);
     const statusOk = statusFilter === 'ALL' || j.status === statusFilter;
-    return searchOk && statusOk;
+    const isSched = j.scheduleType === 'SCHEDULED';
+    const schedOk =
+      scheduleFilter === 'ALL' ||
+      (scheduleFilter === 'SCHEDULED' && isSched) ||
+      (scheduleFilter === 'INSTANT' && !isSched);
+    return searchOk && statusOk && schedOk;
   });
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -100,6 +178,12 @@ export default function JobRequestsPage() {
             placeholder="Search name, phone, category, job ID..."
             className="w-full bg-gray-900 border border-gray-800 rounded-lg pl-9 pr-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500" />
         </div>
+        <select value={scheduleFilter} onChange={e => setScheduleFilter(e.target.value as any)}
+          className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500">
+          <option value="ALL">सभी समय (All Timing)</option>
+          <option value="INSTANT">⚡ तुरंत (Instant)</option>
+          <option value="SCHEDULED">📅 कल / परसों / तय समय</option>
+        </select>
         <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
           className="bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500">
           <option value="ALL">All Statuses</option>
@@ -113,7 +197,7 @@ export default function JobRequestsPage() {
           <table className="w-full text-sm">
             <thead className="border-b border-gray-800">
               <tr className="text-xs text-gray-500 uppercase tracking-wider">
-                {['Customer', 'Category', 'Location', 'Workers', 'Amount', 'Status', 'Date', 'Action'].map(h => (
+                {['Customer', 'Category', 'समय / Timing', 'Location', 'Workers', 'Amount', 'Status', 'Date', 'Action'].map(h => (
                   <th key={h} className="text-left px-4 py-3 whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -122,31 +206,38 @@ export default function JobRequestsPage() {
               {loading ? (
                 [...Array(6)].map((_, i) => (
                   <tr key={i}>
-                    {[...Array(8)].map((_, j) => (
+                    {[...Array(9)].map((_, j) => (
                       <td key={j} className="px-4 py-3"><div className="h-4 bg-gray-800 rounded animate-pulse" /></td>
                     ))}
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-12 text-center text-gray-500">No job requests found.</td></tr>
-              ) : filtered.map(job => (
+                <tr><td colSpan={9} className="px-4 py-12 text-center text-gray-500">No job requests found.</td></tr>
+              ) : filtered.map(job => {
+                const sched = getJobScheduleDisplay(job);
+                return (
                 <tr key={job.id} className="hover:bg-gray-800/30 transition-colors">
                   <td className="px-4 py-3">
-                    <p className="text-white font-medium">{job.userName || '—'}</p>
-                    <p className="text-gray-500 text-xs">{job.userPhone}</p>
+                    <p className="text-white font-medium">{job.customerName || job.userName || '—'}</p>
+                    <p className="text-gray-500 text-xs">{job.customerPhone || job.userPhone || ''}</p>
                   </td>
                   <td className="px-4 py-3">
                     <span className="bg-blue-500/10 text-blue-400 text-xs px-2 py-0.5 rounded-full">{job.category}</span>
                   </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    <span className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${sched.badgeClass}`}>
+                      {sched.badgeText}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-xs text-gray-400">
                     <div className="flex items-center gap-1">
                       <MapPin className="w-3 h-3" />
-                      {job.location?.district || job.location?.city || '—'}
+                      {job.location?.district || job.location?.city || job.address || job.location?.address || '—'}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-center text-gray-300">{job.requestedWorkers}</td>
+                  <td className="px-4 py-3 text-center text-gray-300">{job.requiredWorkers ?? job.requestedWorkers ?? 1}</td>
                   <td className="px-4 py-3 text-gray-300 font-medium whitespace-nowrap">
-                    ₹{(job.finalAmount || job.estimatedAmount || 0).toLocaleString('en-IN')}
+                    ₹{(job.finalAmount || job.totalAmount || job.estimatedAmount || 0).toLocaleString('en-IN')}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_STYLES[job.status] || 'bg-gray-500/20 text-gray-400'}`}>
@@ -160,15 +251,18 @@ export default function JobRequestsPage() {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
-        {filtered.length > 0 && (
-          <div className="px-4 py-3 border-t border-gray-800 text-xs text-gray-500">
-            Showing {filtered.length} of {jobs.length} requests
-          </div>
-        )}
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={jobs.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="requests"
+        />
       </div>
 
       {/* Detail Drawer */}
@@ -187,17 +281,19 @@ export default function JobRequestsPage() {
               </span>
 
               <DSection title="Customer">
-                <DRow label="Name" value={selected.userName} />
-                <DRow label="Phone" value={selected.userPhone} />
-                <DRow label="User ID" value={selected.userId} mono />
+                <DRow label="Name" value={selected.customerName || selected.userName || '—'} />
+                <DRow label="Phone" value={selectedPhone} />
+                <DRow label="User ID" value={selected.customerId || selected.userId || '—'} mono />
               </DSection>
 
               <DSection title="Job Details">
-                <DRow label="Job ID" value={selected.id} mono />
+                <DRow label="Job ID" value={selected.jobNumber || selected.id} mono />
                 <DRow label="Category" value={selected.category} />
-                <DRow label="Workers" value={String(selected.requestedWorkers)} />
-                <DRow label="Duration" value={`${selected.expectedHours} hours`} />
-                <DRow label="Estimated" value={`₹${(selected.estimatedAmount || 0).toLocaleString('en-IN')}`} />
+                <DRow label="कब चाहिए" value={getJobScheduleDisplay(selected).detailText} />
+                {selected.description && <DRow label="Work Detail" value={selected.description} />}
+                <DRow label="Workers" value={String(selected.requiredWorkers ?? selected.requestedWorkers ?? 1)} />
+                <DRow label="Duration" value={`${selected.estimatedHours ?? selected.expectedHours ?? 1} hours`} />
+                <DRow label="Estimated" value={`₹${(selected.totalAmount || selected.estimatedAmount || 0).toLocaleString('en-IN')}`} />
                 {selected.finalAmount && <DRow label="Final Amount" value={`₹${selected.finalAmount.toLocaleString('en-IN')}`} />}
               </DSection>
 
@@ -214,6 +310,34 @@ export default function JobRequestsPage() {
                 {selected.cancelledAt && <DRow label="Cancelled" value={formatDate(selected.cancelledAt)} />}
                 {selected.cancelReason && <DRow label="Cancel Reason" value={selected.cancelReason} />}
               </DSection>
+
+              <div className="mb-4">
+                <NearbyDispatchPanel
+                  job={selected}
+                  onJobUpdated={(patch) => setSelected((prev) => (prev ? { ...prev, ...patch } : prev))}
+                />
+              </div>
+
+              {!['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(selected.status) && (
+                <div className="pt-3 flex gap-2">
+                  {selected.status !== 'FINDING_WORKERS' && (
+                    <button
+                      disabled={actionLoading}
+                      onClick={() => handleJobAction(selected.id, 'REOPEN_SEARCH')}
+                      className="flex-1 flex items-center justify-center gap-1.5 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-600/40 text-amber-300 text-xs font-medium py-2.5 px-3 rounded-lg disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Re-open
+                    </button>
+                  )}
+                  <button
+                    disabled={actionLoading}
+                    onClick={() => handleJobAction(selected.id, 'CANCEL')}
+                    className="flex-1 flex items-center justify-center gap-1.5 bg-red-600/20 hover:bg-red-600/30 border border-red-600/40 text-red-400 text-xs font-medium py-2.5 px-3 rounded-lg disabled:opacity-50"
+                  >
+                    <Ban className="w-3.5 h-3.5" /> Cancel Job
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

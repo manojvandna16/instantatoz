@@ -1,39 +1,55 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
-import { Zap, Search, HardHat, Briefcase, AlertTriangle, RefreshCw, Clock } from 'lucide-react';
+import { Zap, Search, HardHat, Briefcase, AlertTriangle, RefreshCw, Clock, MapPin, ExternalLink } from 'lucide-react';
 import type { Job, Worker } from '@/types';
+import { formatDate } from '@/lib/date-utils';
+import { getJobScheduleDisplay } from '@/lib/job-schedule';
+import { buildGoogleMapsLink, getGpsFreshness, getMillis, parseLatLng } from '@/lib/geo-client';
 import { clsx } from 'clsx';
 
 export default function LiveOperationsPage() {
-  const [searchingJobs, setSearchingJobs] = useState<Job[]>([]);
-  const [activeJobs, setActiveJobs] = useState<Job[]>([]);
+  const [searchingJobs, setSearchingJobs] = useState<any[]>([]);
+  const [activeJobs, setActiveJobs] = useState<any[]>([]);
   const [onlineWorkers, setOnlineWorkers] = useState<Worker[]>([]);
-  const [disputedJobs, setDisputedJobs] = useState<Job[]>([]);
+  const [disputedJobs, setDisputedJobs] = useState<any[]>([]);
+  const [matchCfg, setMatchCfg] = useState({ matchRadius: 1, maxExpandRadius: 5, arrivalTimeLimit: 30, gpsStaleMinutes: 30 });
   const [lastUpdated, setLastUpdated] = useState(new Date());
 
   useEffect(() => {
     const db = getFirebaseDb();
     const unsubs: (() => void)[] = [];
 
-    unsubs.push(onSnapshot(query(collection(db, 'jobs'), where('status', '==', 'SEARCHING')), snap => {
-      setSearchingJobs(snap.docs.map(d => ({ id: d.id, ...d.data() } as Job)));
+    unsubs.push(onSnapshot(doc(db, 'platformConfig', 'main'), (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        setMatchCfg({
+          matchRadius: Number(d.matchRadius) || 1,
+          maxExpandRadius: Number(d.maxExpandRadius) || 5,
+          arrivalTimeLimit: Number(d.arrivalTimeLimit) || 30,
+          gpsStaleMinutes: Number(d.gpsStaleMinutes) || 30,
+        });
+      }
+    }));
+
+    unsubs.push(onSnapshot(query(collection(db, 'jobs'), where('status', 'in', ['SEARCHING', 'FINDING_WORKERS', 'BROADCASTING']), orderBy('createdAt', 'desc'), limit(50)), snap => {
+      setSearchingJobs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setLastUpdated(new Date());
     }));
 
-    unsubs.push(onSnapshot(query(collection(db, 'jobs'), where('status', 'in', ['ACCEPTED', 'WORKER_ARRIVING', 'WORKER_ARRIVED', 'IN_PROGRESS'])), snap => {
-      setActiveJobs(snap.docs.map(d => ({ id: d.id, ...d.data() } as Job)));
+    unsubs.push(onSnapshot(query(collection(db, 'jobs'), where('status', 'in', ['ACCEPTED', 'WORKER_ASSIGNED', 'FULLY_ASSIGNED', 'WORKER_ARRIVING', 'WORKER_ARRIVED', 'OTP_VERIFIED', 'IN_PROGRESS']), orderBy('createdAt', 'desc'), limit(50)), snap => {
+      setActiveJobs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setLastUpdated(new Date());
     }));
 
-    unsubs.push(onSnapshot(query(collection(db, 'workers'), where('status', 'in', ['ONLINE', 'AVAILABLE'])), snap => {
+    unsubs.push(onSnapshot(query(collection(db, 'workers'), where('isOnline', '==', true), orderBy('createdAt', 'desc'), limit(100)), snap => {
       setOnlineWorkers(snap.docs.map(d => ({ uid: d.id, ...d.data() } as Worker)));
       setLastUpdated(new Date());
     }));
 
-    unsubs.push(onSnapshot(query(collection(db, 'jobs'), where('status', '==', 'DISPUTED')), snap => {
+    unsubs.push(onSnapshot(query(collection(db, 'jobs'), where('status', '==', 'DISPUTED'), orderBy('createdAt', 'desc'), limit(50)), snap => {
       setDisputedJobs(snap.docs.map(d => ({ id: d.id, ...d.data() } as Job)));
       setLastUpdated(new Date());
     }));
@@ -51,7 +67,9 @@ export default function LiveOperationsPage() {
             <h1 className="text-xl font-bold text-white flex items-center gap-2">
               <Zap className="w-5 h-5 text-yellow-400" /> Live Operations
             </h1>
-            <p className="text-xs text-gray-400 mt-0.5">Real-time control room · Updated {lastUpdated.toLocaleTimeString()}</p>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Real-time control room · Primary {matchCfg.matchRadius} km (Auto-expand {matchCfg.maxExpandRadius} km) · SLA {matchCfg.arrivalTimeLimit}m · Updated {lastUpdated.toLocaleTimeString()}
+            </p>
           </div>
         </div>
         <RefreshCw className="w-4 h-4 text-gray-500 animate-spin" style={{ animationDuration: '3s' }} />
@@ -96,18 +114,46 @@ export default function LiveOperationsPage() {
           <div className="px-4 py-8 text-center text-gray-500 text-sm">No jobs currently searching.</div>
         ) : (
           <div className="divide-y divide-gray-800">
-            {searchingJobs.map(job => (
-              <div key={job.id} className="px-4 py-3 flex items-center justify-between hover:bg-gray-800/30">
+            {searchingJobs.map(job => {
+              const sched = getJobScheduleDisplay(job);
+              const jCoords = parseLatLng(job.location || job);
+              return (
+              <div key={job.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-gray-800/30">
                 <div>
-                  <p className="text-sm font-medium text-white">{job.category} — {job.requestedWorkers} worker(s)</p>
-                  <p className="text-xs text-gray-400">{job.location?.district || job.location?.city || '—'} · {job.expectedHours}h · ₹{job.estimatedAmount?.toLocaleString('en-IN')}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-white">
+                      {job.category} — {job.requiredWorkers ?? job.requestedWorkers ?? 1} worker(s)
+                    </p>
+                    <span className={clsx('text-[11px] px-2 py-0.5 rounded-full font-medium', sched.badgeClass)}>
+                      {sched.badgeText}
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/20">
+                      {Number(job.dispatchWave) === 1 ? `Wave 1 (${matchCfg.matchRadius} km)` : job.dispatchWave ? `Wave ${job.dispatchWave}` : 'Searching'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-400">
+                    {job.location?.district || job.location?.city || job.location?.address || job.address || '—'} ·{' '}
+                    {job.estimatedHours ?? job.expectedHours ?? 1}h · ₹
+                    {(job.finalAmount ?? job.totalAmount ?? job.estimatedAmount ?? 0).toLocaleString('en-IN')}
+                  </p>
                 </div>
-                <div className="flex items-center gap-2 text-xs text-gray-500">
+                <div className="flex items-center gap-2 text-xs text-gray-500 shrink-0">
+                  {jCoords && (
+                    <a
+                      href={buildGoogleMapsLink(jCoords.lat, jCoords.lng)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:underline mr-1"
+                    >
+                      <MapPin className="w-3 h-3" /> Map
+                    </a>
+                  )}
                   <Clock className="w-3.5 h-3.5" />
-                  {job.createdAt ? new Date(job.createdAt).toLocaleTimeString('en-IN') : '—'}
+                  {formatDate(job.createdAt, false)}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -124,17 +170,41 @@ export default function LiveOperationsPage() {
           <div className="px-4 py-8 text-center text-gray-500 text-sm">No active jobs right now.</div>
         ) : (
           <div className="divide-y divide-gray-800">
-            {activeJobs.map(job => (
-              <div key={job.id} className="px-4 py-3 flex items-center justify-between hover:bg-gray-800/30">
+            {activeJobs.map(job => {
+              const sched = getJobScheduleDisplay(job);
+              const updatedMs = getMillis(job.updatedAt || job.createdAt);
+              const minsWaiting = updatedMs ? Math.round((Date.now() - updatedMs) / 60000) : 0;
+              const isArrivalSlaRisk =
+                ['ACCEPTED', 'WORKER_ASSIGNED', 'FULLY_ASSIGNED', 'WORKER_ARRIVING'].includes(job.status) &&
+                minsWaiting >= matchCfg.arrivalTimeLimit;
+              return (
+              <div key={job.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-gray-800/30">
                 <div>
-                  <p className="text-sm font-medium text-white">{job.userName} — {job.category}</p>
-                  <p className="text-xs text-gray-400">{job.location?.district || '—'} · Workers: {job.assignedWorkers?.length || 0}/{job.requestedWorkers}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-white">
+                      {job.customerName || job.userName || 'Customer'} — {job.category}
+                    </p>
+                    <span className={clsx('text-[11px] px-2 py-0.5 rounded-full font-medium', sched.badgeClass)}>
+                      {sched.badgeText}
+                    </span>
+                    {isArrivalSlaRisk && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30 font-semibold">
+                        ⚠️ SLA &gt;{matchCfg.arrivalTimeLimit}m
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-400">
+                    {job.location?.district || job.location?.address || job.address || '—'} · Workers:{' '}
+                    {job.assignedWorkerIds?.length || job.assignedWorkers?.length || (job.workerIdAssigned ? 1 : 0)}/
+                    {job.requiredWorkers ?? job.requestedWorkers ?? 1}
+                  </p>
                 </div>
-                <span className="text-xs bg-blue-500/20 text-blue-400 px-2.5 py-1 rounded-full font-medium">
+                <span className="text-xs bg-blue-500/20 text-blue-400 px-2.5 py-1 rounded-full font-medium shrink-0">
                   {job.status?.replace(/_/g, ' ')}
                 </span>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -150,18 +220,46 @@ export default function LiveOperationsPage() {
         {onlineWorkers.length === 0 ? (
           <div className="px-4 py-8 text-center text-gray-500 text-sm">No workers currently online.</div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2 p-4">
-            {onlineWorkers.map(w => (
-              <div key={w.uid} className="bg-gray-800 rounded-lg px-3 py-2.5 flex items-center gap-2.5">
-                <div className="w-7 h-7 bg-green-600/20 border border-green-600/30 rounded-full flex items-center justify-center text-xs font-bold text-green-400 flex-shrink-0">
-                  {w.name?.[0]?.toUpperCase() ?? '?'}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 p-4">
+            {onlineWorkers.map((w: any) => {
+              const wCoords = parseLatLng(w.liveLocation);
+              const freshness = getGpsFreshness(w, matchCfg.gpsStaleMinutes);
+              return (
+              <div key={w.uid} className="bg-gray-800 rounded-lg px-3 py-2.5 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                    w.status === 'BUSY' ? 'bg-blue-600/20 border border-blue-600/30 text-blue-400' : 'bg-green-600/20 border border-green-600/30 text-green-400'
+                  }`}>
+                    {w.name?.[0]?.toUpperCase() ?? '?'}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-white truncate">{w.name}</p>
+                    <p className="text-[11px] text-gray-400 truncate">
+                      {w.category} · {w.status === 'BUSY' ? 'BUSY' : 'ONLINE'}
+                    </p>
+                    <p className="text-[10px] text-gray-500 truncate">
+                      {wCoords
+                        ? freshness.fresh
+                          ? `📍 GPS Live${freshness.ageMinutes !== null ? ` (${freshness.ageMinutes}m ago)` : ''}`
+                          : `⚠️ GPS Stale (${freshness.ageMinutes}m ago)`
+                        : '⚠️ No GPS attached'}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-white truncate">{w.name}</p>
-                  <p className="text-xs text-gray-400 truncate">{w.category}</p>
-                </div>
+                {wCoords && (
+                  <a
+                    href={buildGoogleMapsLink(wCoords.lat, wCoords.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open Worker GPS in Google Maps"
+                    className="p-1.5 rounded bg-gray-700 hover:bg-gray-600 text-emerald-400 shrink-0"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

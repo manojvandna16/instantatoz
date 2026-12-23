@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { stopBeingWorker, deleteFullAccount } from '@/app/actions/account';
@@ -12,11 +12,14 @@ export default function DeleteAccountPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!loading && !user) {
+      router.push('/login');
+    }
+  }, [loading, user, router]);
+
   if (loading) return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600"/></div>;
-  if (!user) {
-    router.push('/login');
-    return null;
-  }
+  if (!user) return null;
 
   const handleStopWorker = async () => {
     if (!confirm('Are you sure you want to delete your Worker profile? You will remain a customer.')) return;

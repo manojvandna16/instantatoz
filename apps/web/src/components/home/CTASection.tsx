@@ -27,10 +27,10 @@ export function CTASection() {
               Post your job requirement and find verified local workers available for short-term and hourly tasks near you.
             </p>
             <Link
-              href="/find-a-worker"
+              href="/post-job"
               className="inline-flex items-center gap-2 px-6 py-3 bg-white text-blue-800 rounded-xl font-semibold hover:bg-blue-50 transition-colors"
             >
-              Find a Worker
+              Book a Worker Now
               <ArrowRight className="w-4 h-4" />
             </Link>
           </motion.div>
@@ -53,10 +53,10 @@ export function CTASection() {
               Register as a worker on Instantatoz. Choose your category, set your availability, go online, and receive nearby job opportunities.
             </p>
             <Link
-              href="/become-a-worker"
+              href="/become-a-worker/register"
               className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-500 text-white rounded-xl font-semibold hover:bg-emerald-600 transition-colors"
             >
-              Become a Worker
+              Join as Worker in One App
               <ArrowRight className="w-4 h-4" />
             </Link>
           </motion.div>

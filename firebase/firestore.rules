@@ -70,32 +70,62 @@ service cloud.firestore {
       // Admins can update worker status and details.
       allow update: if isAdmin() || (isOwner(workerId)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
-          ['workerNumber', 'verificationStatus', 'status', 'rating', 'totalJobs', 'completedJobs', 'ratingCount', 'averageRating', 'stats', 'adminId', 'adminEmail', 'consent']
+          ['workerNumber', 'verificationStatus', 'status', 'rating', 'totalJobs', 'completedJobs', 'ratingCount', 'averageRating', 'stats', 'adminId', 'adminEmail', 'consent', 'activeJobId']
         ));
          
       // Deletion only via admin SDK (Cloud Functions/Server Actions)
       allow delete: if false;
+
+      // devices subcollection — FCM / Web Push tokens for worker alerts
+      match /devices/{deviceId} {
+        allow read, write: if isAdmin() || isOwner(workerId);
+      }
     }
 
     // =========================================================
     // jobs — job postings
     // =========================================================
     match /jobs/{jobId} {
-      // Any authenticated user can read jobs (needed for worker matching)
-      allow read: if isAuth();
-      // Only authenticated customers can create jobs
-      allow create: if isAuth()
-        && isValidString(request.resource.data.customerId, 1, 128)
-        && request.resource.data.customerId == request.auth.uid;
-      // Only the job creator or assigned worker can update, or Admin.
-      // Restrict fields to prevent spoofing status, amounts, and OTPs.
+      // Customer, assigned/target workers, admins, or signed-in workers browsing open requests
+      allow read: if isAdmin() || (isAuth() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.workerId == request.auth.uid ||
+        resource.data.workerIdAssigned == request.auth.uid ||
+        resource.data.targetWorkerId == request.auth.uid ||
+        (resource.data.assignedWorkerIds is list && request.auth.uid in resource.data.assignedWorkerIds) ||
+        resource.data.status in ['FINDING_WORKERS', 'SEARCHING', 'WORKER_ASSIGNED']
+      ));
+      // Jobs must be created via authenticated backend API after payment verification
+      allow create: if isAdmin();
+      // Only involved customer/worker (non-sensitive fields) or Admin can update.
       allow update: if isAdmin() || (isAuth()
-        && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
-          ['status', 'totalAmount', 'hourlyRate', 'otp', 'endOtp', 'paymentStatus', 'requiredWorkers', 'assignedWorkerIds', 'refundedAllocations']
-        ));
+        && (
+          resource.data.customerId == request.auth.uid ||
+          resource.data.workerId == request.auth.uid ||
+          resource.data.workerIdAssigned == request.auth.uid ||
+          (resource.data.assignedWorkerIds is list && request.auth.uid in resource.data.assignedWorkerIds)
+        )
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'customerId', 'customerPhone', 'jobNumber', 'targetWorkerId',
+          'status', 'totalAmount', 'hourlyRate', 'otp', 'endOtp', 'paymentId',
+          'razorpayOrderId', 'paymentStatus', 'commissionRatePercent',
+          'requiredWorkers', 'assignedWorkerIds', 'refundedAllocations',
+          'refundedAmount', 'refunds', 'customerRating', 'workerRating',
+          'jobStartedAt', 'startedAt', 'completedAt',
+          'workerIdAssigned', 'workerName', 'workerId'
+        ]));
       // Jobs cannot be deleted (soft-delete via status field)
       allow delete: if false;
+
+      // Protected subcollection for OTPs and customer phone number
+      match /private/secrets {
+        allow read: if isAdmin() || (isAuth() && (
+          get(/databases/$(database)/documents/jobs/$(jobId)).data.customerId == request.auth.uid ||
+          get(/databases/$(database)/documents/jobs/$(jobId)).data.workerIdAssigned == request.auth.uid ||
+          (get(/databases/$(database)/documents/jobs/$(jobId)).data.assignedWorkerIds is list && request.auth.uid in get(/databases/$(database)/documents/jobs/$(jobId)).data.assignedWorkerIds)
+        ));
+        allow write: if false;
+      }
     }
 
     // =========================================================
@@ -130,11 +160,8 @@ service cloud.firestore {
       // Only the customer involved can read their payment, or Admin
       allow read: if isAdmin() || (isAuth()
         && resource.data.customerId == request.auth.uid);
-      // Allow customers to create their own payment records after successful job creation
-      allow create: if isAuth()
-        && request.resource.data.customerId == request.auth.uid;
-      // Payments cannot be updated or deleted by clients
-      allow update, delete: if false;
+      // Payments must be created and verified by backend APIs only (never client SDK)
+      allow create, update, delete: if false;
     }
 
     // =========================================================
@@ -154,12 +181,11 @@ service cloud.firestore {
     match /reviews/{reviewId} {
       // Anyone authenticated can read reviews
       allow read: if isAuth();
-      // Reviews can only be created by the reviewer (customerId or workerId)
-      allow create: if isAuth()
-        && request.resource.data.reviewerId == request.auth.uid
-        && isValidString(request.resource.data.comment, 0, 1000);
-      // Reviews cannot be edited or deleted after submission
-      allow update, delete: if false;
+      // Reviews must be created strictly via server-side authenticated endpoint (/api/mobile rateJob)
+      allow create: if false;
+      // Reviews can only be moderated (isHidden) by Admin; deletion disabled
+      allow update: if isAdmin();
+      allow delete: if false;
     }
 
     // =========================================================
@@ -196,22 +222,9 @@ service cloud.firestore {
     // notifications — per-user notifications
     // =========================================================
     match /notifications/{notificationId} {
-      // Allow list queries for authenticated users.
-      // The mobile app always queries with:
-      //   .where('userId', 'in', [uid, 'ALL_USERS', 'FILTERED:customer/worker'])
-      // Firestore cannot evaluate resource.data in list queries, so we allow
-      // all authenticated reads and rely on the query filter for data scoping.
-      allow list: if isAuth();
-
-      // Single document read: only own notification, broadcast, or filtered
-      allow get: if isAdmin() || (isAuth()
-        && (
-          resource.data.userId == request.auth.uid ||
-          resource.data.userId == 'ALL_USERS' ||
-          resource.data.userId == 'FILTERED:customer' ||
-          resource.data.userId == 'FILTERED:worker'
-        )
-      );
+      // Strictly scope client notification reads/lists to the owning user or Admin.
+      // Global/role broadcasts (ALL_USERS, FILTERED:*) are served safely via Admin SDK (/api/notifications).
+      allow read, list: if isAdmin() || (isAuth() && resource.data.userId == request.auth.uid);
 
       // Only the owner can mark their personal notification as read
       allow update: if isAuth()
@@ -250,15 +263,34 @@ service cloud.firestore {
     }
     match /audit_logs/{docId} {
       allow read: if isAdmin();
-      allow write: if false; // Server only
+      allow create: if isAdmin();
+      allow update, delete: if false;
     }
     match /disputes/{docId} {
-      allow read: if isAdmin() || isAuth();
+      allow read: if isAdmin() || (isAuth() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.customerId == request.auth.uid ||
+        resource.data.reporterId == request.auth.uid
+      ));
       allow write: if isAdmin(); // Clients use Server Actions
     }
     match /complaints/{docId} {
-      allow read: if isAdmin() || isAuth();
+      allow read: if isAdmin() || (isAuth() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.customerId == request.auth.uid ||
+        resource.data.reporterId == request.auth.uid
+      ));
       allow write: if isAdmin(); // Clients use Server Actions
+    }
+    match /commission_config/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /refunds/{docId} {
+      allow read, write: if isAdmin();
+    }
+    match /admins/{docId} {
+      allow read: if isAdmin() || isOwner(docId);
+      allow write: if false; // Managed via Admin SDK / scripts only
     }
 
     // =========================================================

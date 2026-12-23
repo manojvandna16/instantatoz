@@ -6,6 +6,7 @@ import type { NearbyWorker } from '@/app/actions/geo';
 interface WorkerMapProps {
   customerLat: number;
   customerLng: number;
+  radiusKm?: number;
   workers: NearbyWorker[];
   onWorkerSelect: (worker: NearbyWorker) => void;
 }
@@ -13,6 +14,7 @@ interface WorkerMapProps {
 export default function WorkerMap({
   customerLat,
   customerLng,
+  radiusKm = 1,
   workers,
   onWorkerSelect,
 }: WorkerMapProps) {
@@ -36,7 +38,8 @@ export default function WorkerMap({
         mapRef.current = null;
       }
 
-      map = L.map(mapContainerRef.current!).setView([customerLat, customerLng], 14);
+      const initialZoom = radiusKm <= 1 ? 15 : radiusKm <= 3 ? 14 : radiusKm <= 6 ? 13 : 12;
+      map = L.map(mapContainerRef.current!).setView([customerLat, customerLng], initialZoom);
       mapRef.current = map;
 
       // OpenStreetMap tile layer (free, no API key)
@@ -57,12 +60,12 @@ export default function WorkerMap({
         .addTo(map)
         .bindPopup('<b>You are here</b>');
 
-      // 5km radius circle
+      // Dynamic radius circle synced with selected radiusKm (e.g. 1km = 1000m)
       L.circle([customerLat, customerLng], {
-        radius: 5000,
+        radius: Math.max(0.5, radiusKm) * 1000,
         color: '#2563EB',
         fillColor: '#2563EB',
-        fillOpacity: 0.05,
+        fillOpacity: 0.06,
         weight: 1.5,
         dashArray: '6 4',
       }).addTo(map);
@@ -116,7 +119,7 @@ export default function WorkerMap({
         mapRef.current = null;
       }
     };
-  }, [customerLat, customerLng, workers, onWorkerSelect]);
+  }, [customerLat, customerLng, radiusKm, workers, onWorkerSelect]);
 
   return (
     <div

@@ -1,18 +1,42 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where, orderBy } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
-import { Clock, CheckCircle, XCircle, Info, AlertTriangle, Eye, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { Clock, CheckCircle, XCircle, Info, Eye, Loader2 } from 'lucide-react';
 import type { Worker } from '@/types';
-import { clsx } from 'clsx';
+import { formatDate } from '@/lib/date-utils';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
+
+function getMillis(val: any): number {
+  if (!val) return 0;
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  const parsed = Date.parse(String(val));
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function formatWorkerLocation(worker: any): string {
+  const reg = worker.registeredLocation;
+  const addr = typeof worker.address === 'object' ? worker.address : null;
+  const parts = [
+    reg?.tehsil || reg?.block || addr?.tehsil || addr?.block,
+    reg?.district || addr?.district || reg?.city,
+  ].filter(Boolean);
+  if (parts.length > 0) return parts.join(', ');
+  if (typeof worker.address === 'string' && worker.address.trim()) return worker.address.trim();
+  if (worker.addressString) return worker.addressString;
+  return 'Location not set';
+}
 
 export default function WorkerVerificationPage() {
   const [pending, setPending] = useState<Worker[]>([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [pageLimit, setPageLimit] = useState(50);
 
-  const handleVerify = async (workerId: string, status: 'APPROVED' | 'REJECTED' | 'NEEDS_MORE_INFO') => {
+  const handleVerify = async (workerId: string, status: 'ACTIVE' | 'REJECTED' | 'NEEDS_MORE_INFO') => {
     try {
       setProcessingId(workerId);
       const res = await fetch(`/api/workers/${workerId}/verify`, {
@@ -33,15 +57,18 @@ export default function WorkerVerificationPage() {
     const db = getFirebaseDb();
     const q = query(
       collection(db, 'workers'),
-      where('verificationStatus', '==', 'PENDING'),
-      orderBy('joinedAt', 'asc') // oldest first
+      where('verificationStatus', 'in', ['PENDING', 'UNDER_REVIEW', 'NEEDS_MORE_INFO', 'MORE_INFO_REQUIRED']),
+      orderBy('joinedAt', 'asc'),
+      limit(pageLimit)
     );
     const unsub = onSnapshot(q, snap => {
-      setPending(snap.docs.map(d => ({ uid: d.id, ...d.data() } as Worker)));
+      const list = snap.docs.map(d => ({ uid: d.id, ...d.data() } as Worker));
+      list.sort((a: any, b: any) => getMillis(a.joinedAt || a.createdAt) - getMillis(b.joinedAt || b.createdAt));
+      setPending(list);
       setLoading(false);
-    });
+    }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   return (
     <div className="space-y-5">
@@ -81,14 +108,24 @@ export default function WorkerVerificationPage() {
                   {worker.name?.[0]?.toUpperCase() ?? '?'}
                 </div>
                 <div>
-                  <p className="font-semibold text-white">{worker.name}</p>
+                  <p className="font-semibold text-white">
+                    {worker.name}
+                    {(worker as any).hourlyRate ? (
+                      <span className="ml-2 text-xs text-blue-400 font-normal">₹{(worker as any).hourlyRate}/hr</span>
+                    ) : null}
+                    {worker.verificationStatus !== 'PENDING' && (
+                      <span className="ml-2 text-[11px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full font-normal">
+                        {worker.verificationStatus.replace(/_/g, ' ')}
+                      </span>
+                    )}
+                  </p>
                   <p className="text-sm text-gray-400">{worker.phone} · {worker.category}</p>
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     <span className="text-xs text-gray-500 bg-gray-800 px-2 py-0.5 rounded-full">
-                      📍 {worker.registeredLocation?.district || worker.registeredLocation?.city || 'Unknown'}
+                      📍 {formatWorkerLocation(worker)}
                     </span>
                     <span className="text-xs text-gray-500 bg-gray-800 px-2 py-0.5 rounded-full">
-                      🗓 Joined {worker.joinedAt ? new Date(worker.joinedAt).toLocaleDateString('en-IN') : '—'}
+                      🗓 Joined {formatDate(worker.joinedAt || (worker as any).createdAt, false)}
                     </span>
                     {worker.experience && (
                       <span className="text-xs text-gray-500 bg-gray-800 px-2 py-0.5 rounded-full">
@@ -101,9 +138,12 @@ export default function WorkerVerificationPage() {
 
               {/* Actions */}
               <div className="flex items-center gap-2 flex-shrink-0">
-                <button className="flex items-center gap-1.5 px-3 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors">
+                <Link
+                  href={`/dashboard/workers/${worker.uid}`}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-medium rounded-lg transition-colors"
+                >
                   <Eye className="w-3.5 h-3.5" /> View Docs
-                </button>
+                </Link>
                 <button 
                   disabled={processingId === worker.uid}
                   onClick={() => handleVerify(worker.uid, 'NEEDS_MORE_INFO')}
@@ -118,7 +158,7 @@ export default function WorkerVerificationPage() {
                 </button>
                 <button 
                   disabled={processingId === worker.uid}
-                  onClick={() => handleVerify(worker.uid, 'APPROVED')}
+                  onClick={() => handleVerify(worker.uid, 'ACTIVE')}
                   className="flex items-center gap-1.5 px-3 py-2 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-lg shadow-green-600/20 disabled:opacity-50">
                   {processingId === worker.uid ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />} Approve
                 </button>
@@ -142,6 +182,16 @@ export default function WorkerVerificationPage() {
             )}
           </div>
         ))}
+      </div>
+
+      <div className="bg-gray-900 border border-gray-800 rounded-xl overflow-hidden">
+        <LoadMoreBar
+          shownCount={pending.length}
+          loadedCount={pending.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="applications"
+        />
       </div>
     </div>
   );

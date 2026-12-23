@@ -79,10 +79,6 @@ export default function ReportsPage() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error);
 
-        // For payments, fetch raw list
-        const pRes = await fetch('/api/finance/payouts?status=ALL&limit=500');
-        // Actually fetch from existing payments endpoint logic
-        // Use stats time series as report data
         if (reportType === 'commission') {
           data = json.data.revenueTimeSeries.map((r: any) => ({
             Date: r.date,

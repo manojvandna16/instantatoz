@@ -25,8 +25,8 @@ export {
 
 // Auth helpers
 export {
-  sendOtp,
-  verifyOtp,
+  signInWithGoogle,
+  completeGoogleRedirect,
   signOut,
   onAuthChange,
   getCurrentUser,

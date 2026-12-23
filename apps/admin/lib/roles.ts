@@ -31,7 +31,9 @@ export function hasPermission(role: AdminRole, permission: string): boolean {
   const perms = ROLE_PERMISSIONS[role];
   if (!perms) return false;
   if (perms.includes('*')) return true;
-  return perms.some(p => permission.startsWith(p));
+  return perms.some(
+    p => permission === p || permission.startsWith(`${p}.`) || p.startsWith(`${permission}.`)
+  );
 }
 
 export const ROLE_LABELS: Record<AdminRole, string> = {

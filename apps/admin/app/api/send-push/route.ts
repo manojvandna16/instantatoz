@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { adminDb, getAdminApp } from '@/lib/firebase-admin';
-import { getMessaging } from 'firebase-admin/messaging';
+import { adminDb } from '@/lib/firebase-admin';
 import { verifyAdmin } from '@/lib/verify-admin';
+import { dispatchToDevices, type StoredDeviceTarget } from '@/lib/push';
 
 export async function POST(request: Request) {
   try {
@@ -12,7 +12,56 @@ export async function POST(request: Request) {
 
     const { targetUserId, targetUserType, title, body, type, data, imageUrl, link } = await request.json();
 
-    if (!targetUserId && !targetUserType) {
+    const db = adminDb();
+    const rawTargetId = typeof targetUserId === 'string' ? targetUserId.trim() : '';
+    let resolvedTargetUid: string | null = null;
+
+    if (rawTargetId) {
+      const [directUserSnap, directWorkerSnap] = await Promise.all([
+        db.collection('users').doc(rawTargetId).get(),
+        db.collection('workers').doc(rawTargetId).get(),
+      ]);
+
+      if (directUserSnap.exists || directWorkerSnap.exists) {
+        resolvedTargetUid = rawTargetId;
+      } else {
+        const lower = rawTargetId.toLowerCase();
+        const [
+          userByEmail,
+          userByPhone,
+          userByNumber,
+          workerByEmail,
+          workerByPhone,
+          workerByNumber,
+        ] = await Promise.all([
+          db.collection('users').where('email', '==', lower).limit(1).get(),
+          db.collection('users').where('phone', '==', rawTargetId).limit(1).get(),
+          db.collection('users').where('userNumber', '==', rawTargetId.toUpperCase()).limit(1).get(),
+          db.collection('workers').where('email', '==', lower).limit(1).get(),
+          db.collection('workers').where('phone', '==', rawTargetId).limit(1).get(),
+          db.collection('workers').where('workerNumber', '==', rawTargetId.toUpperCase()).limit(1).get(),
+        ]);
+
+        resolvedTargetUid =
+          userByEmail.docs[0]?.id ||
+          userByPhone.docs[0]?.id ||
+          userByNumber.docs[0]?.id ||
+          workerByEmail.docs[0]?.id ||
+          workerByPhone.docs[0]?.id ||
+          workerByNumber.docs[0]?.id ||
+          null;
+        if (!resolvedTargetUid) {
+          return NextResponse.json(
+            {
+              error: `No user or worker found matching "${rawTargetId}". Choose "All Users", "Customers Only", or "Workers Only" to broadcast instead.`,
+            },
+            { status: 404 }
+          );
+        }
+      }
+    }
+
+    if (!resolvedTargetUid && !targetUserType) {
       const role = claims.role;
       if (role !== 'SUPER_ADMIN' && role !== 'OPERATIONS_ADMIN') {
         return NextResponse.json({ error: 'Forbidden: broadcast requires elevated role' }, { status: 403 });
@@ -23,130 +72,90 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Title and body are required' }, { status: 400 });
     }
 
-    const db = adminDb();
-
-    // 1. Collect FCM tokens from devices subcollection
-    let tokens: string[] = [];
+    // 1. Collect FCM & Web Push (PWA) targets from devices subcollections
+    const targets: StoredDeviceTarget[] = [];
     let targetUids: Set<string> | null = null;
 
-    // Determine which user UIDs to target
-    if (targetUserType && !targetUserId) {
-      // Filter by user type (customer vs worker)
+    if (targetUserType && !resolvedTargetUid) {
       targetUids = new Set<string>();
       if (targetUserType === 'customer') {
-        const usersSnap = await db.collection('users')
-          .where('activeMode', '==', 'customer')
-          .get();
-        usersSnap.forEach(doc => targetUids!.add(doc.id));
+        const usersSnap = await db.collection('users').get();
+        usersSnap.forEach(doc => {
+          targetUids!.add(doc.id);
+        });
       } else if (targetUserType === 'worker') {
-        // Workers are stored in 'workers' collection — get their UIDs
         const workersSnap = await db.collection('workers').get();
         workersSnap.forEach(doc => targetUids!.add(doc.id));
       }
     }
 
-    if (targetUserId) {
-      // Single user — check both users and workers collection for their device token
-      const devicesSnap = await db.collection('users').doc(targetUserId).collection('devices').get();
-      devicesSnap.forEach(doc => {
-        const d = doc.data();
-        if (d.fcmToken) tokens.push(d.fcmToken);
-      });
-      const workerDevicesSnap = await db.collection('workers').doc(targetUserId).collection('devices').get();
-      workerDevicesSnap.forEach(doc => {
-        const d = doc.data();
-        if (d.fcmToken) tokens.push(d.fcmToken);
-      });
-    } else if (targetUids) {
-      // Filtered broadcast by user type (look up devices under each UID in users and workers collections)
-      const uidsArray = Array.from(targetUids);
-      const batchPromises = uidsArray.map(async (uid) => {
-        try {
-          const [devicesSnap, workerDevicesSnap] = await Promise.all([
-            db.collection('users').doc(uid).collection('devices').get(),
-            db.collection('workers').doc(uid).collection('devices').get()
-          ]);
-          
-          devicesSnap.forEach(doc => {
-            if (doc.data().fcmToken) tokens.push(doc.data().fcmToken);
+    const collectSnap = (snap: FirebaseFirestore.QuerySnapshot) => {
+      snap.forEach(d => {
+        const item = d.data();
+        if (item.fcmToken || item.webPushSubscription) {
+          targets.push({
+            docRef: d.ref,
+            fcmToken: item.fcmToken || null,
+            webPushSubscription: item.webPushSubscription || null,
           });
-          workerDevicesSnap.forEach(doc => {
-            if (doc.data().fcmToken) tokens.push(doc.data().fcmToken);
-          });
-        } catch (err) {
-          console.error(`Failed to fetch devices for uid ${uid}`, err);
         }
       });
-      
-      // Execute all device fetches concurrently
-      await Promise.all(batchPromises);
+    };
+
+    if (resolvedTargetUid) {
+      const [devicesSnap, workerDevicesSnap] = await Promise.all([
+        db.collection('users').doc(resolvedTargetUid).collection('devices').get(),
+        db.collection('workers').doc(resolvedTargetUid).collection('devices').get(),
+      ]);
+      collectSnap(devicesSnap);
+      collectSnap(workerDevicesSnap);
+    } else if (targetUids) {
+      const uidsArray = Array.from(targetUids);
+      await Promise.all(
+        uidsArray.map(async (uid) => {
+          try {
+            const [devicesSnap, workerDevicesSnap] = await Promise.all([
+              db.collection('users').doc(uid).collection('devices').get(),
+              db.collection('workers').doc(uid).collection('devices').get(),
+            ]);
+            collectSnap(devicesSnap);
+            collectSnap(workerDevicesSnap);
+          } catch (err) {
+            console.error(`Failed to fetch devices for uid ${uid}`, err);
+          }
+        })
+      );
     } else {
-      // Broadcast to all users
       const devicesSnap = await db.collectionGroup('devices').get();
-      devicesSnap.forEach(doc => {
-        const d = doc.data();
-        if (d.fcmToken) tokens.push(d.fcmToken);
-      });
+      collectSnap(devicesSnap);
     }
 
-    if (tokens.length === 0) {
-      return NextResponse.json({ success: true, sentCount: 0, message: 'No registered devices found. Please open the app first to register.' });
-    }
+    // 2. Dispatch via FCM (Mobile APK) + W3C VAPID Web Push (PWA/Browser)
+    const dispatchResult = await dispatchToDevices(targets, {
+      title,
+      body,
+      type: type || 'ADMIN_BROADCAST',
+      imageUrl: imageUrl || null,
+      link: link || null,
+      data: {
+        type: type || 'ADMIN_BROADCAST',
+        ...(data ? Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])) : {}),
+      },
+    } as any);
 
-    // 2. Send via Firebase Admin SDK (FCM)
-    const uniqueTokens = [...new Set(tokens)];
-    const messaging = getMessaging(getAdminApp());
+    const sentCount = dispatchResult.totalSent;
+    const failedCount = dispatchResult.totalFailed;
 
-    const sendPromises = uniqueTokens.map(token =>
-      messaging.send({
-        token,
-        notification: {
-          title,
-          body,
-          ...(imageUrl && { image: imageUrl }),
-        },
-        data: {
-          type: type || 'ADMIN_BROADCAST',
-          ...(link && { link }),
-          ...(data ? Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])) : {}),
-        },
-        android: {
-          priority: 'high',
-          notification: {
-            sound: 'default',
-            channelId: 'default',
-            ...(imageUrl && { imageUrl }),
-          },
-        },
-        ...(link && {
-          webpush: {
-            fcmOptions: {
-              link,
-            },
-          },
-        }),
-      }).catch(err => {
-        console.error('Failed to send to token:', token.substring(0, 20), err.message);
-        return null;
-      })
-    );
-
-    const results = await Promise.all(sendPromises);
-    const sentCount = results.filter(r => r !== null).length;
-    const failedCount = results.filter(r => r === null).length;
-
-    // 3. Save to Firestore notifications log
-    // FIX: Correct userId logic — operator precedence was wrong before
+    // 3. Always save to Firestore notifications log so in-app alerts still deliver
     let notifUserId: string;
-    if (targetUserId) {
-      notifUserId = targetUserId;
+    if (resolvedTargetUid) {
+      notifUserId = resolvedTargetUid;
     } else if (targetUserType) {
       notifUserId = `FILTERED:${targetUserType}`;
     } else {
       notifUserId = 'ALL_USERS';
     }
 
-    // FIX: Use Firestore server timestamp so mobile can call .toDate() on it
     const { FieldValue } = await import('firebase-admin/firestore');
     await db.collection('notifications').add({
       title,
@@ -159,15 +168,25 @@ export async function POST(request: Request) {
       link: link || null,
       read: false,
       sentCount,
+      fcmSent: dispatchResult.fcmSent,
+      webPushSent: dispatchResult.webPushSent,
       failedCount,
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    let message = `Successfully sent to ${sentCount} devices.`;
-    if (failedCount > 0) message += ` Failed to send to ${failedCount} devices (tokens might be invalid/expired).`;
-    if (sentCount === 0 && failedCount === 0) message = 'No registered devices found for the target audience.';
+    let message =
+      sentCount > 0
+        ? `Sent push to ${sentCount} device(s) (${dispatchResult.fcmSent} Mobile FCM, ${dispatchResult.webPushSent} PWA Web Push) and saved in-app notification.`
+        : 'Saved in-app notification (0 registered Mobile/PWA push subscriptions yet — users will receive it in-app and Web Push registers once they open PWA).';
+    if (failedCount > 0) message += ` ${failedCount} device subscription(s) expired/failed.`;
 
-    return NextResponse.json({ success: true, sentCount, message });
+    return NextResponse.json({
+      success: true,
+      sentCount,
+      fcmSent: dispatchResult.fcmSent,
+      webPushSent: dispatchResult.webPushSent,
+      message,
+    });
   } catch (error: any) {
     console.error('Error sending push notification:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });

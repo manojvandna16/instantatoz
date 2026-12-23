@@ -6,11 +6,8 @@ export default function NotFound() {
     <div className="min-h-screen flex items-center justify-center hero-bg px-4">
       <div className="text-center max-w-lg">
         {/* Logo */}
-        <div className="flex items-center justify-center gap-2 mb-10">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center">
-            <span className="text-white font-bold text-xs">IA</span>
-          </div>
-          <span className="font-jakarta font-bold text-xl text-gray-900">Instantatoz</span>
+        <div className="flex items-center justify-center mb-10">
+          <img src="/brand/logo.png" alt="InstantAtoz" className="h-10 w-auto object-contain" />
         </div>
 
         <p className="text-8xl font-black text-gray-100 font-jakarta mb-2">404</p>

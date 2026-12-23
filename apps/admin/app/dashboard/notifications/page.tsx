@@ -1,10 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { Bell, Search, Eye, X, RefreshCw, CheckCircle2, AlertCircle, Send } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
+
+interface RecipientOption {
+  uid: string;
+  label: string;
+  role: 'Customer' | 'Worker';
+}
 
 interface Notification {
   id: string;
@@ -41,23 +48,61 @@ export default function NotificationsPage() {
   // Send Notification State
   const [showSendModal, setShowSendModal] = useState(false);
   const [sendLoading, setSendLoading] = useState(false);
+  const [sendMode, setSendMode] = useState<'all' | 'customer' | 'worker' | 'single'>('all');
   const [targetUserId, setTargetUserId] = useState('');
-  const [targetUserType, setTargetUserType] = useState<'all' | 'customer' | 'worker'>('all');
+  const [recipients, setRecipients] = useState<RecipientOption[]>([]);
   const [pushImageUrl, setPushImageUrl] = useState('');
   const [pushLink, setPushLink] = useState('');
   const [pushTitle, setPushTitle] = useState('');
   const [pushBody, setPushBody] = useState('');
   const [pushResult, setPushResult] = useState<{success?: boolean; message?: string} | null>(null);
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'notifications'), orderBy('createdAt', 'desc'));
+    Promise.all([
+      getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(100))),
+      getDocs(query(collection(db, 'workers'), orderBy('createdAt', 'desc'), limit(100))),
+    ]).then(([uSnap, wSnap]) => {
+      const workerIds = new Set(wSnap.docs.map(d => d.id));
+      const byUid = new Map<string, RecipientOption>();
+      uSnap.docs.forEach(d => {
+        const u = d.data();
+        const role: 'Customer' | 'Worker' = workerIds.has(d.id) ? 'Worker' : 'Customer';
+        const meta = [u.email, u.phone, u.userNumber].filter(Boolean).join(' · ');
+        byUid.set(d.id, {
+          uid: d.id,
+          label: `${u.name || 'User'}${meta ? ` (${meta})` : ''}`,
+          role,
+        });
+      });
+      wSnap.docs.forEach(d => {
+        if (!byUid.has(d.id)) {
+          const w = d.data();
+          const meta = [w.phone, w.workerNumber].filter(Boolean).join(' · ');
+          byUid.set(d.id, {
+            uid: d.id,
+            label: `${w.name || 'Worker'}${meta ? ` (${meta})` : ''}`,
+            role: 'Worker',
+          });
+        }
+      });
+      setRecipients(Array.from(byUid.values()));
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const db = getFirebaseDb();
+    const getMs = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(String(v || '')) || 0);
+    const q = query(collection(db, 'notifications'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setNotifs(snap.docs.map(d => ({ id: d.id, ...d.data() } as Notification)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Notification));
+      list.sort((a, b) => getMs(b.createdAt) - getMs(a.createdAt));
+      setNotifs(list);
       setLoading(false);
     }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   const [audienceFilter, setAudienceFilter] = useState('ALL');
 
@@ -88,6 +133,10 @@ export default function NotificationsPage() {
 
   const handleSendPush = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sendMode === 'single' && !targetUserId.trim()) {
+      setPushResult({ success: false, message: 'Please select a user or enter their UID / email / phone.' });
+      return;
+    }
     setSendLoading(true);
     setPushResult(null);
     try {
@@ -95,8 +144,8 @@ export default function NotificationsPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          targetUserId: targetUserId.trim() || null,
-          targetUserType: targetUserType !== 'all' ? targetUserType : undefined,
+          targetUserId: sendMode === 'single' ? targetUserId.trim() : null,
+          targetUserType: sendMode === 'customer' || sendMode === 'worker' ? sendMode : undefined,
           title: pushTitle,
           body: pushBody,
           type: 'ADMIN_BROADCAST',
@@ -106,19 +155,18 @@ export default function NotificationsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send push');
-      
-      setPushResult({ success: true, message: `Successfully sent to ${data.sentCount} devices.` });
-      // Reset form after short delay
-       setTimeout(() => {
-         setShowSendModal(false);
-         setPushTitle('');
-         setPushBody('');
-         setTargetUserId('');
-         setTargetUserType('all');
-         setPushImageUrl('');
-         setPushLink('');
-         setPushResult(null);
-       }, 3000);
+
+      setPushResult({ success: true, message: data.message || `Sent to ${data.sentCount} device(s).` });
+      setTimeout(() => {
+        setShowSendModal(false);
+        setPushTitle('');
+        setPushBody('');
+        setTargetUserId('');
+        setSendMode('all');
+        setPushImageUrl('');
+        setPushLink('');
+        setPushResult(null);
+      }, 3000);
     } catch (err: any) {
       setPushResult({ success: false, message: err.message });
     } finally {
@@ -221,9 +269,13 @@ export default function NotificationsPage() {
                     {n.userId === 'ALL_USERS' || n.userId?.startsWith('FILTERED:') ? (
                       <span className="text-xs text-gray-500 bg-gray-800/50 px-2 py-1 rounded">N/A</span>
                     ) : n.read ? (
-                      <CheckCircle2 className="w-4 h-4 text-green-400" title="Read" />
+                      <span title="Read" className="inline-flex">
+                        <CheckCircle2 className="w-4 h-4 text-green-400" />
+                      </span>
                     ) : (
-                      <AlertCircle className="w-4 h-4 text-blue-400" title="Unread" />
+                      <span title="Unread" className="inline-flex">
+                        <AlertCircle className="w-4 h-4 text-blue-400" />
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{formatDate(n.createdAt, false)}</td>
@@ -235,11 +287,13 @@ export default function NotificationsPage() {
             </tbody>
           </table>
         </div>
-        {filtered.length > 0 && (
-          <div className="px-4 py-3 border-t border-gray-800 text-xs text-gray-500">
-            {filtered.length} of {notifs.length} notifications
-          </div>
-        )}
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={notifs.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="notifications"
+        />
       </div>
 
       {/* Detail */}
@@ -317,24 +371,78 @@ export default function NotificationsPage() {
               
               <form id="push-form" onSubmit={handleSendPush} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Target User ID (Leave blank to broadcast to ALL)</label>
+                  <label className="block text-xs font-medium text-gray-400 mb-1.5">Who should receive this notification? *</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: 'all', label: 'Broadcast: All Users' },
+                      { value: 'customer', label: 'Customers Only' },
+                      { value: 'worker', label: 'Workers Only' },
+                      { value: 'single', label: 'Specific User / Worker' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setSendMode(opt.value as any)}
+                        className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                          sendMode === opt.value
+                            ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                            : 'bg-gray-950 border-gray-800 text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {sendMode === 'single' && (
+                  <div className="space-y-2 bg-gray-950/70 border border-gray-800 rounded-lg p-3">
+                    {recipients.length > 0 && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-gray-400 mb-1">Pick Registered User / Worker</label>
+                        <select
+                          value={recipients.some(r => r.uid === targetUserId) ? targetUserId : ''}
+                          onChange={e => setTargetUserId(e.target.value)}
+                          className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                        >
+                          <option value="">-- Choose user or enter below --</option>
+                          {recipients.map(r => (
+                            <option key={r.uid} value={r.uid}>
+                              [{r.role}] {r.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    <div>
+                      <label className="block text-[11px] font-medium text-gray-400 mb-1">Or paste UID / Email / Phone / USR- / WRK- *</label>
+                      <input
+                        value={targetUserId}
+                        onChange={e => setTargetUserId(e.target.value)}
+                        placeholder="UID, phone (+91...), email, or USR-000002"
+                        className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Notification Title *</label>
                   <input 
-                    value={targetUserId} onChange={e => setTargetUserId(e.target.value)} 
-                    placeholder="e.g. user12345..."
+                    required
+                    value={pushTitle} onChange={e => setPushTitle(e.target.value)} 
+                    placeholder="e.g. Urgent Update / Important Notice"
                     className="w-full bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" 
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Target Audience (when broadcasting)</label>
-                  <select
-                    value={targetUserType}
-                    onChange={e => setTargetUserType(e.target.value as any)}
-                    className="w-full bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="all">All Users</option>
-                    <option value="customer">Customers Only</option>
-                    <option value="worker">Workers Only</option>
-                  </select>
+                  <label className="block text-xs font-medium text-gray-400 mb-1">Message Body *</label>
+                  <textarea 
+                    required rows={3}
+                    value={pushBody} onChange={e => setPushBody(e.target.value)} 
+                    placeholder="Write the message users will see..."
+                    className="w-full bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" 
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-400 mb-1">Image URL (optional)</label>
@@ -348,25 +456,7 @@ export default function NotificationsPage() {
                   <label className="block text-xs font-medium text-gray-400 mb-1">Deep-link URL (optional — opens when notification tapped)</label>
                   <input 
                     value={pushLink} onChange={e => setPushLink(e.target.value)} 
-                    placeholder="https://www.instantatoz.online/dashboard/jobs"
-                    className="w-full bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" 
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Title *</label>
-                  <input 
-                    required
-                    value={pushTitle} onChange={e => setPushTitle(e.target.value)} 
-                    placeholder="Notification Title"
-                    className="w-full bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" 
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-400 mb-1">Message Body *</label>
-                  <textarea 
-                    required rows={3}
-                    value={pushBody} onChange={e => setPushBody(e.target.value)} 
-                    placeholder="Message content..."
+                    placeholder="/app or /notifications or /my-jobs"
                     className="w-full bg-gray-950 border border-gray-800 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" 
                   />
                 </div>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { siteConfig } from '@/config/site';
+import { SupportForm } from '@/components/forms/SupportForm';
 
 export const metadata: Metadata = {
   title: 'Support Centre | Instantatoz',
@@ -143,132 +144,7 @@ export default function SupportPage() {
               </div>
             </div>
 
-            <form
-              action={`mailto:${siteConfig.supportEmail}`}
-              method="get"
-              encType="text/plain"
-              className="space-y-5"
-            >
-              <div className="grid sm:grid-cols-2 gap-5">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1.5" htmlFor="name">
-                    Your Name <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="name"
-                    name="name"
-                    type="text"
-                    required
-                    placeholder="Full name"
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1.5" htmlFor="email">
-                    Email Address <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="email"
-                    name="email"
-                    type="email"
-                    required
-                    placeholder="you@example.com"
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-5">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1.5" htmlFor="phone">
-                    Registered Phone
-                  </label>
-                  <input
-                    id="phone"
-                    name="phone"
-                    type="tel"
-                    placeholder="+91 XXXXXXXXXX"
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-1.5" htmlFor="category">
-                    Issue Category <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    id="category"
-                    name="subject"
-                    required
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition bg-white"
-                  >
-                    <option value="">Select a category</option>
-                    {categories.map((c) => (
-                      <option key={c.title} value={`${c.title} - Instantatoz Support`}>
-                        {c.icon} {c.title}
-                      </option>
-                    ))}
-                    <option value="Other - Instantatoz Support">🔹 Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5" htmlFor="jobid">
-                  Job ID / Transaction ID (if applicable)
-                </label>
-                <input
-                  id="jobid"
-                  name="jobid"
-                  type="text"
-                  placeholder="e.g. JOB-20260810-XXXX"
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1.5" htmlFor="message">
-                  Describe Your Issue <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  id="message"
-                  name="body"
-                  rows={5}
-                  required
-                  placeholder="Please describe your issue in detail, including what happened, when it happened, and what you expect as a resolution..."
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition resize-none"
-                />
-              </div>
-
-              <div className="flex items-start gap-3">
-                <input
-                  id="consent"
-                  type="checkbox"
-                  required
-                  className="mt-1 w-4 h-4 accent-blue-600 rounded"
-                />
-                <label htmlFor="consent" className="text-xs text-gray-500 leading-relaxed">
-                  I confirm that the information provided is accurate. I understand that Instantatoz
-                  will use this information solely to address my support request as described in the{' '}
-                  <Link href="/privacy-policy" className="text-blue-600 hover:underline">
-                    Privacy Policy
-                  </Link>
-                  .
-                </label>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full sm:w-auto px-8 py-3.5 bg-blue-700 text-white rounded-xl font-semibold text-sm hover:bg-blue-800 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-              >
-                Send Support Request
-              </button>
-              <p className="text-xs text-gray-400 mt-2">
-                This will open your email client. If it does not open, email us directly at{' '}
-                <a href={`mailto:${siteConfig.supportEmail}`} className="text-blue-600 hover:underline">
-                  {siteConfig.supportEmail}
-                </a>
-              </p>
-            </form>
+            <SupportForm supportEmail={siteConfig.supportEmail} />
           </div>
         </div>
 
@@ -305,7 +181,7 @@ export default function SupportPage() {
             <strong className="text-gray-800">Response Time:</strong> We aim to respond to all support
             requests within <strong className="text-gray-800">1–2 business days</strong> (Monday–Saturday,
             excluding public holidays). Complex disputes may take longer. For urgent safety issues, email us
-            with the subject line <strong className="text-gray-800">"URGENT"</strong> for priority handling.
+            with the subject line <strong className="text-gray-800">&ldquo;URGENT&rdquo;</strong> for priority handling.
           </p>
         </div>
       </div>

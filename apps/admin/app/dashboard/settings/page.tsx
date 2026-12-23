@@ -8,23 +8,44 @@ import { Settings, Save, Percent, MapPin, Clock, Star, AlertTriangle, RefreshCw 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [commission, setCommission] = useState('15');
-  const [matchRadius, setMatchRadius] = useState('2');
+  const [matchRadius, setMatchRadius] = useState('1');
+  const [maxExpandRadius, setMaxExpandRadius] = useState('5');
+  const [gpsThrottleMeters, setGpsThrottleMeters] = useState('75');
+  const [gpsThrottleSeconds, setGpsThrottleSeconds] = useState('45');
+  const [gpsStaleMinutes, setGpsStaleMinutes] = useState('30');
   const [workerResponseTime, setWorkerResponseTime] = useState('5');
   const [arrivalTimeLimit, setArrivalTimeLimit] = useState('30');
   const [minRating, setMinRating] = useState('3.5');
+  const [defaultDistrict, setDefaultDistrict] = useState('Uttarkashi');
+  const [defaultState, setDefaultState] = useState('Uttarakhand');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const unsub = onSnapshot(doc(db, 'platformConfig', 'main'), (snap) => {
+    const unsub = onSnapshot(doc(db, 'platformConfig', 'main'), async (snap) => {
       if (snap.exists()) {
         const data = snap.data();
         if (data.commission !== undefined) setCommission(String(data.commission));
         if (data.matchRadius !== undefined) setMatchRadius(String(data.matchRadius));
+        if (data.maxExpandRadius !== undefined) setMaxExpandRadius(String(data.maxExpandRadius));
+        if (data.gpsThrottleMeters !== undefined) setGpsThrottleMeters(String(data.gpsThrottleMeters));
+        if (data.gpsThrottleSeconds !== undefined) setGpsThrottleSeconds(String(data.gpsThrottleSeconds));
+        if (data.gpsStaleMinutes !== undefined) setGpsStaleMinutes(String(data.gpsStaleMinutes));
         if (data.workerResponseTime !== undefined) setWorkerResponseTime(String(data.workerResponseTime));
         if (data.arrivalTimeLimit !== undefined) setArrivalTimeLimit(String(data.arrivalTimeLimit));
         if (data.minRating !== undefined) setMinRating(String(data.minRating));
+        if (data.defaultDistrict) setDefaultDistrict(String(data.defaultDistrict));
+        if (data.defaultState) setDefaultState(String(data.defaultState));
+      } else {
+        try {
+          const commSnap = await getDoc(doc(db, 'commission_config', 'current'));
+          if (commSnap.exists() && commSnap.data()?.defaultRate !== undefined) {
+            setCommission(String(commSnap.data().defaultRate));
+          }
+        } catch {
+          // ignore fallback error
+        }
       }
       setLoading(false);
     });
@@ -35,14 +56,35 @@ export default function SettingsPage() {
     setSaving(true);
     try {
       const db = getFirebaseDb();
+      const commissionNum = Number(commission);
       await setDoc(doc(db, 'platformConfig', 'main'), {
-        commission: Number(commission),
-        matchRadius: Number(matchRadius),
-        workerResponseTime: Number(workerResponseTime),
-        arrivalTimeLimit: Number(arrivalTimeLimit),
-        minRating: Number(minRating),
+        commission: commissionNum,
+        matchRadius: Number(matchRadius) || 1,
+        maxExpandRadius: Math.max(Number(matchRadius) || 1, Number(maxExpandRadius) || 5),
+        gpsThrottleMeters: Math.max(25, Number(gpsThrottleMeters) || 75),
+        gpsThrottleSeconds: Math.max(15, Number(gpsThrottleSeconds) || 45),
+        gpsStaleMinutes: Math.max(5, Number(gpsStaleMinutes) || 30),
+        workerResponseTime: Number(workerResponseTime) || 5,
+        arrivalTimeLimit: Number(arrivalTimeLimit) || 30,
+        minRating: Number(minRating) || 3.5,
+        defaultDistrict: defaultDistrict.trim() || 'Uttarkashi',
+        defaultState: defaultState.trim() || 'Uttarakhand',
         updatedAt: new Date().toISOString()
       }, { merge: true });
+
+      // Keep commission_config/current synced when saved by Finance/Super Admin
+      try {
+        await fetch('/api/finance/commission', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            defaultRate: commissionNum,
+            reason: 'Updated from Platform Settings',
+          }),
+        });
+      } catch {
+        // Non-finance admins may still save platformConfig without touching commission_config
+      }
       
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
@@ -99,21 +141,54 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Matching */}
+      {/* Matching & Smart GPS */}
       <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-green-400" /> Worker Matching
-        </h2>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-green-400" /> Worker Matching &amp; Smart GPS (Live Sync)
+          </h2>
+          <span className="text-[11px] bg-green-500/10 text-green-400 border border-green-500/20 px-2.5 py-0.5 rounded-full">
+            Live Connected to Web &amp; App
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs text-gray-400 mb-1.5">Default Matching Radius (km)</label>
-            <input type="number" min="0.5" max="50" step="0.5" value={matchRadius} onChange={e => setMatchRadius(e.target.value)}
+            <label className="block text-xs text-gray-400 mb-1.5">Primary Matching Radius (km)</label>
+            <input type="number" min="0.5" max="25" step="0.5" value={matchRadius} onChange={e => setMatchRadius(e.target.value)}
               className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
+            <p className="text-[11px] text-gray-500 mt-1">Default 1 km hyperlocal priority.</p>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1.5">Auto-Expand Max Radius (km)</label>
+            <input type="number" min="1" max="50" step="1" value={maxExpandRadius} onChange={e => setMaxExpandRadius(e.target.value)}
+              className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
+            <p className="text-[11px] text-gray-500 mt-1">Used when 0 online workers inside primary ring.</p>
           </div>
           <div>
             <label className="block text-xs text-gray-400 mb-1.5">Minimum Worker Rating</label>
             <input type="number" min="1" max="5" step="0.1" value={minRating} onChange={e => setMinRating(e.target.value)}
               className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
+            <p className="text-[11px] text-gray-500 mt-1">New workers (0 ratings) remain eligible.</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-gray-800">
+          <div>
+            <label className="block text-xs text-gray-400 mb-1.5">GPS Min Move Throttle (m)</label>
+            <input type="number" min="25" max="1000" step="25" value={gpsThrottleMeters} onChange={e => setGpsThrottleMeters(e.target.value)}
+              className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
+            <p className="text-[11px] text-gray-500 mt-1">Billing saver: skips stationary writes.</p>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1.5">GPS Min Sync Interval (sec)</label>
+            <input type="number" min="15" max="600" step="5" value={gpsThrottleSeconds} onChange={e => setGpsThrottleSeconds(e.target.value)}
+              className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
+            <p className="text-[11px] text-gray-500 mt-1">Prevents rapid Firestore writes.</p>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 mb-1.5">Live GPS Expiry (minutes)</label>
+            <input type="number" min="5" max="180" step="5" value={gpsStaleMinutes} onChange={e => setGpsStaleMinutes(e.target.value)}
+              className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
+            <p className="text-[11px] text-gray-500 mt-1">Hides stale closed-tab locations.</p>
           </div>
         </div>
       </div>
@@ -147,12 +222,12 @@ export default function SettingsPage() {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-xs text-gray-400 mb-1.5">Default District</label>
-            <input defaultValue="Uttarkashi"
+            <input value={defaultDistrict} onChange={e => setDefaultDistrict(e.target.value)}
               className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
           </div>
           <div>
             <label className="block text-xs text-gray-400 mb-1.5">Default State</label>
-            <input defaultValue="Uttarakhand"
+            <input value={defaultState} onChange={e => setDefaultState(e.target.value)}
               className="bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm w-full focus:outline-none focus:border-blue-500" />
           </div>
         </div>

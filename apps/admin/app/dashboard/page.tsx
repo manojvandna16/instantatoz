@@ -1,7 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  collection,
+  doc,
+  getCountFromServer,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  Timestamp,
+  where,
+} from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import {
   Users, HardHat, CheckCircle, Clock, Wifi, WifiOff, Briefcase,
@@ -64,145 +75,222 @@ export default function DashboardPage() {
     openComplaints: 0, openDisputes: 0, averageRating: 0,
   });
   const [lastUpdated, setLastUpdated] = useState(new Date());
-  const [location] = useState('Uttarkashi District, Uttarakhand');
+  const [refreshing, setRefreshing] = useState(false);
+  const [location, setLocation] = useState('Uttarkashi, Uttarakhand');
   const [revenueData, setRevenueData] = useState<any[]>([]);
+
+  const parseDate = (val: any) => {
+    if (!val) return 0;
+    if (val.toDate) return val.toDate().getTime();
+    if (val._seconds) return val._seconds * 1000;
+    if (val.seconds) return val.seconds * 1000;
+    return new Date(val).getTime();
+  };
+
+  const loadDashboardMetrics = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const db = getFirebaseDb();
+      const midnightDate = new Date();
+      midnightDate.setHours(0, 0, 0, 0);
+      const midnightMs = midnightDate.getTime();
+      const midnightTs = Timestamp.fromDate(midnightDate);
+
+      const from = new Date();
+      from.setDate(from.getDate() - 7);
+
+      const [
+        totalUsersSnap,
+        totalWorkersSnap,
+        verifiedWorkersSnap,
+        pendingVerifSnap,
+        onlineWorkersSnap,
+        busyWorkersSnap,
+        suspendedWorkersSnap,
+        activeJobsSnap,
+        searchingJobsSnap,
+        inProgressJobsSnap,
+        openComplaintsSnap,
+        openDisputesSnap,
+        todayJobsSnap,
+        todayPaymentsSnap,
+        pendingPayoutsSnap,
+        recentReviewsSnap,
+        trendRes,
+      ] = await Promise.all([
+        getCountFromServer(collection(db, 'users')),
+        getCountFromServer(collection(db, 'workers')),
+        getCountFromServer(
+          query(
+            collection(db, 'workers'),
+            where('verificationStatus', 'in', ['ACTIVE', 'APPROVED', 'VERIFIED'])
+          )
+        ),
+        getCountFromServer(
+          query(
+            collection(db, 'workers'),
+            where('verificationStatus', 'in', [
+              'PENDING',
+              'UNDER_REVIEW',
+              'NEEDS_MORE_INFO',
+              'MORE_INFO_REQUIRED',
+            ])
+          )
+        ),
+        getCountFromServer(query(collection(db, 'workers'), where('isOnline', '==', true))),
+        getCountFromServer(query(collection(db, 'workers'), where('status', 'in', ['BUSY', 'ON_JOB']))),
+        getCountFromServer(
+          query(collection(db, 'workers'), where('verificationStatus', '==', 'SUSPENDED'))
+        ),
+        getCountFromServer(
+          query(
+            collection(db, 'jobs'),
+            where('status', 'in', [
+              'FINDING_WORKERS',
+              'SEARCHING',
+              'BROADCASTING',
+              'ACCEPTED',
+              'WORKER_ASSIGNED',
+              'FULLY_ASSIGNED',
+              'WORKER_ARRIVING',
+              'WORKER_ARRIVED',
+              'OTP_VERIFIED',
+              'IN_PROGRESS',
+              'NEEDS_RESOLUTION',
+            ])
+          )
+        ),
+        getCountFromServer(
+          query(collection(db, 'jobs'), where('status', 'in', ['SEARCHING', 'FINDING_WORKERS']))
+        ),
+        getCountFromServer(
+          query(collection(db, 'jobs'), where('status', 'in', ['IN_PROGRESS', 'OTP_VERIFIED']))
+        ),
+        getCountFromServer(
+          query(
+            collection(db, 'complaints'),
+            where('status', 'in', ['NEW', 'OPEN', 'ASSIGNED', 'UNDER_REVIEW'])
+          )
+        ),
+        getCountFromServer(
+          query(collection(db, 'disputes'), where('status', 'in', ['OPEN', 'UNDER_REVIEW']))
+        ),
+        getDocs(query(collection(db, 'jobs'), where('createdAt', '>=', midnightTs), limit(250))),
+        getDocs(query(collection(db, 'payments'), where('createdAt', '>=', midnightTs), limit(250))),
+        getDocs(query(collection(db, 'payouts'), where('payoutStatus', '==', 'PENDING'), limit(200))),
+        getDocs(query(collection(db, 'reviews'), orderBy('createdAt', 'desc'), limit(100))),
+        fetch(`/api/finance/stats?from=${from.toISOString()}`).catch(() => null),
+      ]);
+
+      let completedJobsToday = 0;
+      let cancelledJobsToday = 0;
+      todayJobsSnap.docs.forEach((d) => {
+        const j = d.data();
+        if (j.status === 'COMPLETED' && parseDate(j.completedAt || j.createdAt) >= midnightMs) {
+          completedJobsToday++;
+        } else if (j.status === 'CANCELLED' && parseDate(j.cancelledAt || j.updatedAt || j.createdAt) >= midnightMs) {
+          cancelledJobsToday++;
+        }
+      });
+
+      let todayPayments = 0;
+      let todayCommission = 0;
+      todayPaymentsSnap.docs.forEach((docSnap) => {
+        const p = docSnap.data();
+        const isMock =
+          docSnap.id.startsWith('mock_') || String(p.gatewayTransactionId || '').startsWith('mock_');
+        if (isMock) return;
+        if (['CAPTURED', 'COMPLETED'].includes(p.status)) {
+          todayPayments += Number(p.grossAmount ?? p.amount ?? 0);
+          todayCommission += Number(p.platformCommission ?? p.platformFee ?? 0);
+        }
+      });
+
+      let pendingPayouts = 0;
+      pendingPayoutsSnap.docs.forEach((docSnap) => {
+        if (docSnap.id.startsWith('mock_')) return;
+        const p = docSnap.data();
+        pendingPayouts += Number(p.workerPayable ?? p.grossAmount ?? p.amount ?? 0);
+      });
+
+      let reviewTotal = 0;
+      let reviewCount = 0;
+      recentReviewsSnap.docs.forEach((d) => {
+        const val = Number(d.data()?.rating || 0);
+        if (val > 0) {
+          reviewTotal += val;
+          reviewCount++;
+        }
+      });
+
+      const totalWorkers = totalWorkersSnap.data().count;
+      const onlineWorkers = onlineWorkersSnap.data().count;
+      const busyWorkers = busyWorkersSnap.data().count;
+      const suspendedWorkers = suspendedWorkersSnap.data().count;
+      const offlineWorkers = Math.max(0, totalWorkers - onlineWorkers - busyWorkers - suspendedWorkers);
+
+      setStats({
+        totalUsers: totalUsersSnap.data().count,
+        totalWorkers,
+        verifiedWorkers: verifiedWorkersSnap.data().count,
+        pendingVerification: pendingVerifSnap.data().count,
+        onlineWorkers,
+        offlineWorkers,
+        busyWorkers,
+        suspendedWorkers,
+        activeJobs: activeJobsSnap.data().count,
+        searchingJobs: searchingJobsSnap.data().count,
+        inProgressJobs: inProgressJobsSnap.data().count,
+        completedJobsToday,
+        cancelledJobsToday,
+        todayPayments,
+        todayCommission,
+        pendingPayouts,
+        openComplaints: openComplaintsSnap.data().count,
+        openDisputes: openDisputesSnap.data().count,
+        averageRating: reviewCount > 0 ? reviewTotal / reviewCount : 0,
+      });
+
+      if (trendRes && trendRes.ok) {
+        const json = await trendRes.json();
+        const formattedData = (json.data?.revenueTimeSeries || []).map((item: any) => {
+          const dateObj = new Date(item.date);
+          const shortDate = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          return {
+            ...item,
+            shortDate,
+            workerEarnings: item.revenue - item.commission,
+          };
+        });
+        setRevenueData(formattedData);
+      }
+
+      setLastUpdated(new Date());
+    } catch (e) {
+      console.error('Failed to load dashboard KPI metrics', e);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const unsubscribers: (() => void)[] = [];
-
-    const getMidnight = () => {
-      const d = new Date();
-      d.setHours(0, 0, 0, 0);
-      return d.getTime();
-    };
-
-    const parseDate = (val: any) => {
-      if (!val) return 0;
-      if (val.toDate) return val.toDate().getTime();
-      if (val._seconds) return val._seconds * 1000;
-      return new Date(val).getTime();
-    };
-
-    // Fetch 7-day trend
-    const fetchTrend = async () => {
-      try {
-        const from = new Date();
-        from.setDate(from.getDate() - 7);
-        const res = await fetch(`/api/finance/stats?from=${from.toISOString()}`);
-        if (res.ok) {
-          const json = await res.json();
-          // Map data to short date format for the chart
-          const formattedData = (json.data.revenueTimeSeries || []).map((item: any) => {
-            const dateObj = new Date(item.date);
-            const shortDate = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-            return {
-              ...item,
-              shortDate,
-              workerEarnings: item.revenue - item.commission
-            };
-          });
-          setRevenueData(formattedData);
+    const unsubConfig = onSnapshot(
+      doc(db, 'platformConfig', 'main'),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          const dist = d.defaultDistrict || 'Uttarkashi';
+          const st = d.defaultState || 'Uttarakhand';
+          setLocation(`${dist}, ${st}`);
         }
-      } catch (e) {
-        console.error('Failed to fetch stats', e);
-      }
-    };
-    fetchTrend();
+      },
+      () => {}
+    );
 
-    // Users
-    unsubscribers.push(onSnapshot(collection(db, 'users'), snap => {
-      setStats(s => ({ ...s, totalUsers: snap.size }));
-      setLastUpdated(new Date());
-    }));
-
-    // Workers
-    unsubscribers.push(onSnapshot(collection(db, 'workers'), snap => {
-      const workers = snap.docs.map(d => d.data());
-      setStats(s => ({
-        ...s,
-        totalWorkers: snap.size,
-        verifiedWorkers: workers.filter(w => w.verificationStatus === 'APPROVED').length,
-        pendingVerification: workers.filter(w => w.verificationStatus === 'PENDING').length,
-        onlineWorkers: workers.filter(w => w.status === 'ONLINE' || w.status === 'AVAILABLE').length,
-        offlineWorkers: workers.filter(w => w.status === 'OFFLINE').length,
-        busyWorkers: workers.filter(w => w.status === 'BUSY' || w.status === 'ON_JOB').length,
-        suspendedWorkers: workers.filter(w => w.status === 'SUSPENDED').length,
-      }));
-      setLastUpdated(new Date());
-    }));
-
-    // Jobs
-    unsubscribers.push(onSnapshot(collection(db, 'jobs'), snap => {
-      const jobs = snap.docs.map(d => d.data());
-      const midnight = getMidnight();
-      setStats(s => ({
-        ...s,
-        activeJobs: jobs.filter(j => !['COMPLETED', 'CANCELLED', 'REFUNDED'].includes(j.status)).length,
-        searchingJobs: jobs.filter(j => j.status === 'SEARCHING').length,
-        inProgressJobs: jobs.filter(j => j.status === 'IN_PROGRESS').length,
-        completedJobsToday: jobs.filter(j => j.status === 'COMPLETED' && parseDate(j.completedAt) >= midnight).length,
-        cancelledJobsToday: jobs.filter(j => j.status === 'CANCELLED' && parseDate(j.cancelledAt || j.updatedAt) >= midnight).length,
-      }));
-      setLastUpdated(new Date());
-    }));
-
-    // Payments
-    unsubscribers.push(onSnapshot(collection(db, 'payments'), snap => {
-      const payments = snap.docs.map(d => d.data());
-      const midnight = getMidnight();
-      let todayPayments = 0;
-      let todayCommission = 0;
-
-      payments.forEach(p => {
-        if (p.status === 'COMPLETED' && parseDate(p.createdAt) >= midnight) {
-          todayPayments += Number(p.amount || 0);
-          todayCommission += Number(p.platformFee || 0);
-        }
-      });
-
-      setStats(s => ({ ...s, todayPayments, todayCommission }));
-    }));
-
-    // Payouts
-    unsubscribers.push(onSnapshot(collection(db, 'payouts'), snap => {
-      const payouts = snap.docs.map(d => d.data());
-      let pendingPayouts = 0;
-      payouts.forEach(p => {
-        if (p.status === 'PENDING') {
-          pendingPayouts += Number(p.amount || 0);
-        }
-      });
-      setStats(s => ({ ...s, pendingPayouts }));
-    }));
-
-    // Ratings
-    unsubscribers.push(onSnapshot(collection(db, 'ratings'), snap => {
-      const ratings = snap.docs.map(d => d.data());
-      let total = 0;
-      ratings.forEach(r => { total += Number(r.rating || 0); });
-      const averageRating = ratings.length > 0 ? total / ratings.length : 0;
-      setStats(s => ({ ...s, averageRating }));
-    }));
-
-    // Complaints
-    unsubscribers.push(onSnapshot(
-      query(collection(db, 'complaints'), where('status', 'in', ['NEW', 'ASSIGNED', 'UNDER_REVIEW'])),
-      snap => {
-        setStats(s => ({ ...s, openComplaints: snap.size }));
-      }
-    ));
-
-    // Disputes
-    unsubscribers.push(onSnapshot(
-      query(collection(db, 'disputes'), where('status', 'in', ['OPEN', 'UNDER_REVIEW'])),
-      snap => {
-        setStats(s => ({ ...s, openDisputes: snap.size }));
-      }
-    ));
-
-    return () => unsubscribers.forEach(u => u());
-  }, []);
+    loadDashboardMetrics();
+    return () => unsubConfig();
+  }, [loadDashboardMetrics]);
 
   // Prepare Chart Data
   const workerStatusData = [
@@ -255,9 +343,17 @@ export default function DashboardPage() {
             <p className="text-sm text-gray-400">{location}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-xs text-gray-500">
-          <RefreshCw className="w-3.5 h-3.5 animate-spin" style={{ animationDuration: '3s' }} />
-          Live · Updated {lastUpdated.toLocaleTimeString()}
+        <div className="flex items-center gap-3 text-xs text-gray-400">
+          <span>Updated {lastUpdated.toLocaleTimeString()}</span>
+          <button
+            type="button"
+            onClick={loadDashboardMetrics}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-800 hover:border-gray-700 text-gray-200 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
+          </button>
         </div>
       </div>
 
@@ -397,8 +493,12 @@ export default function DashboardPage() {
           {[
             { label: 'Verify Workers', href: '/dashboard/workers/verification', color: 'bg-blue-600 hover:bg-blue-700' },
             { label: 'Live Operations', href: '/dashboard/live-operations', color: 'bg-purple-600 hover:bg-purple-700' },
+            { label: 'Categories & Rates', href: '/dashboard/categories', color: 'bg-indigo-600 hover:bg-indigo-700' },
+            { label: 'Service Areas', href: '/dashboard/service-areas', color: 'bg-cyan-600 hover:bg-cyan-700' },
             { label: 'Pending Payouts', href: '/dashboard/payouts', color: 'bg-emerald-600 hover:bg-emerald-700' },
+            { label: 'District Analytics', href: '/dashboard/locations', color: 'bg-teal-600 hover:bg-teal-700' },
             { label: 'Open Complaints', href: '/dashboard/complaints', color: 'bg-orange-600 hover:bg-orange-700' },
+            { label: 'Support Tickets', href: '/dashboard/support', color: 'bg-amber-600 hover:bg-amber-700' },
           ].map(link => (
             <a key={link.href} href={link.href}
               className={`${link.color} text-white text-xs font-medium px-4 py-3 rounded-lg text-center transition-colors`}>

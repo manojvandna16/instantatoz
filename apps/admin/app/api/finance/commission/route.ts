@@ -14,18 +14,23 @@ export async function GET() {
     const snap = await db.collection('commission_config').orderBy('updatedAt', 'desc').limit(1).get();
 
     if (snap.empty) {
-      // Return sensible default if no config exists yet
+      // Fall back to platformConfig/main if commission_config has not been saved yet
+      const platformSnap = await db.collection('platformConfig').doc('main').get();
+      const platformRate = platformSnap.exists && typeof platformSnap.data()?.commission === 'number'
+        ? platformSnap.data()!.commission
+        : 10;
+
       return NextResponse.json({
         success: true,
         data: {
           id: null,
-          defaultRate: 10,
+          defaultRate: platformRate,
           minAmount: null,
           maxAmount: null,
           updatedAt: null,
           updatedBy: null,
-          updatedByName: 'System Default',
-          reason: 'Initial default configuration',
+          updatedByName: platformSnap.exists ? 'Platform Settings' : 'System Default',
+          reason: platformSnap.exists ? 'Synced from platform settings' : 'Initial default configuration',
           history: [],
         }
       });
@@ -111,6 +116,12 @@ export async function POST(request: Request) {
     // Always use a single "current" config doc
     const configRef = db.collection('commission_config').doc('current');
     await configRef.set(newConfig, { merge: false });
+
+    // Keep platformConfig/main in sync with commission_config
+    await db.collection('platformConfig').doc('main').set({
+      commission: Number(defaultRate),
+      updatedAt: new Date().toISOString(),
+    }, { merge: true });
 
     // Write audit log
     await db.collection('audit_logs').add({

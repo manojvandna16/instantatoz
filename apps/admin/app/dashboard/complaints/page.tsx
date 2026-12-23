@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query, doc, updateDoc } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { MessageSquareWarning, Search, Eye, X, CheckCircle2, Clock, AlertTriangle, ChevronDown } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
 import { useAuth } from '@/lib/auth-context';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 interface Complaint {
   id: string;
@@ -49,16 +50,20 @@ export default function ComplaintsPage() {
   const [selected, setSelected] = useState<Complaint | null>(null);
   const [updating, setUpdating] = useState(false);
   const [resolution, setResolution] = useState('');
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'complaints'), orderBy('createdAt', 'desc'));
+    const getMs = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(String(v || '')) || 0);
+    const q = query(collection(db, 'complaints'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setComplaints(snap.docs.map(d => ({ id: d.id, ...d.data() } as Complaint)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Complaint));
+      list.sort((a, b) => getMs(b.createdAt) - getMs(a.createdAt));
+      setComplaints(list);
       setLoading(false);
     }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   async function updateStatus(id: string, newStatus: string) {
     setUpdating(true);
@@ -69,6 +74,20 @@ export default function ComplaintsPage() {
       if (newStatus === 'RESOLVED') update.resolvedAt = new Date();
       if (newStatus === 'ASSIGNED') update.assignedTo = adminUser?.email || adminUser?.uid;
       await updateDoc(doc(db, 'complaints', id), update);
+      const targetComp = complaints.find(c => c.id === id);
+      if (targetComp?.userId) {
+        fetch('/api/send-push', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            targetUserId: targetComp.userId,
+            title: `Complaint ${newStatus.replace(/_/g, ' ')}`,
+            body: resolution.trim() || `Your complaint status has been updated to ${newStatus.replace(/_/g, ' ')}.`,
+            type: 'SYSTEM',
+            link: '/notifications',
+          }),
+        }).catch(() => {});
+      }
       setSelected(null);
       setResolution('');
     } catch (e) {
@@ -176,6 +195,13 @@ export default function ComplaintsPage() {
             </tbody>
           </table>
         </div>
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={complaints.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="complaints"
+        />
       </div>
 
       {/* Detail + Action Drawer */}

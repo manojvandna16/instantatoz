@@ -1,20 +1,27 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query, orderBy, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
-import { HeadphonesIcon, Search, Eye, X, Clock, MessageSquare } from 'lucide-react';
+import { HeadphonesIcon, Search, X } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 interface SupportTicket {
   id: string;
   userId?: string;
   userName?: string;
+  name?: string;
   userPhone?: string;
+  phone?: string;
+  email?: string;
   subject?: string;
   description?: string;
+  message?: string;
   category?: string;
-  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  jobId?: string;
+  source?: string;
+  status?: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
   priority?: string;
   createdAt: any;
   resolvedAt?: any;
@@ -33,25 +40,60 @@ export default function SupportPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [selected, setSelected] = useState<SupportTicket | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [pageLimit, setPageLimit] = useState(50);
+
+  const getTicketName = (t: SupportTicket) => t.userName || t.name || 'Unknown';
+  const getTicketContact = (t: SupportTicket) => t.userPhone || t.phone || t.email || '';
+  const getTicketMessage = (t: SupportTicket) => t.description || t.message || '';
+  const getTicketStatus = (t: SupportTicket) => t.status || 'OPEN';
+
+  async function updateTicketStatus(ticketId: string, newStatus: 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED') {
+    setUpdatingStatus(true);
+    try {
+      const db = getFirebaseDb();
+      const payload: any = {
+        status: newStatus,
+        updatedAt: serverTimestamp(),
+      };
+      if (newStatus === 'RESOLVED' || newStatus === 'CLOSED') {
+        payload.resolvedAt = serverTimestamp();
+      }
+      await updateDoc(doc(db, 'support_tickets', ticketId), payload);
+      setSelected((prev) => (prev && prev.id === ticketId ? { ...prev, status: newStatus } : prev));
+    } catch (err: any) {
+      alert('Failed to update ticket status: ' + err.message);
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'support_tickets'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'support_tickets'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
       setTickets(snap.docs.map(d => ({ id: d.id, ...d.data() } as SupportTicket)));
       setLoading(false);
-    }, () => setLoading(false));
+    }, () => {
+      setLoading(false);
+    });
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   const filtered = tickets.filter(t => {
     const q = search.toLowerCase();
-    const searchOk = !q || t.userName?.toLowerCase().includes(q) || t.subject?.toLowerCase().includes(q) || t.id.includes(q);
-    const statusOk = statusFilter === 'ALL' || t.status === statusFilter;
+    const searchOk =
+      !q ||
+      getTicketName(t).toLowerCase().includes(q) ||
+      getTicketContact(t).toLowerCase().includes(q) ||
+      t.subject?.toLowerCase().includes(q) ||
+      getTicketMessage(t).toLowerCase().includes(q) ||
+      t.id.includes(q);
+    const statusOk = statusFilter === 'ALL' || getTicketStatus(t) === statusFilter;
     return searchOk && statusOk;
   });
 
-  const openCount = tickets.filter(t => ['OPEN', 'IN_PROGRESS'].includes(t.status)).length;
+  const openCount = tickets.filter(t => ['OPEN', 'IN_PROGRESS'].includes(getTicketStatus(t))).length;
 
   return (
     <div className="space-y-5">
@@ -64,7 +106,7 @@ export default function SupportPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {Object.entries(STATUS_STYLES).map(([status, style]) => (
           <div key={status} className={`border rounded-xl p-4 ${style.includes('red') ? 'bg-red-500/5 border-red-500/20' : style.includes('blue') ? 'bg-blue-500/5 border-blue-500/20' : style.includes('green') ? 'bg-green-500/5 border-green-500/20' : 'bg-gray-900 border-gray-800'}`}>
-            <p className={`text-2xl font-bold ${style.split(' ')[1]}`}>{tickets.filter(t => t.status === status).length}</p>
+            <p className={`text-2xl font-bold ${style.split(' ')[1]}`}>{tickets.filter(t => getTicketStatus(t) === status).length}</p>
             <p className="text-xs text-gray-500 mt-1">{status.replace(/_/g, ' ')}</p>
           </div>
         ))}
@@ -103,19 +145,22 @@ export default function SupportPage() {
                   <HeadphonesIcon className="w-10 h-10 text-gray-700 mx-auto mb-3" />
                   <p className="text-gray-500">No support tickets found</p>
                 </td></tr>
-              ) : filtered.map(t => (
+              ) : filtered.map(t => {
+                const st = getTicketStatus(t);
+                const contact = getTicketContact(t);
+                return (
                 <tr key={t.id} className="hover:bg-gray-800/30 transition-colors">
                   <td className="px-4 py-3">
-                    <p className="text-white font-medium">{t.userName || 'Unknown'}</p>
-                    {t.userPhone && <p className="text-gray-500 text-xs">{t.userPhone}</p>}
+                    <p className="text-white font-medium">{getTicketName(t)}</p>
+                    {contact && <p className="text-gray-500 text-xs">{contact}</p>}
                   </td>
-                  <td className="px-4 py-3 text-gray-300 max-w-[180px] truncate">{t.subject || '—'}</td>
+                  <td className="px-4 py-3 text-gray-300 max-w-[180px] truncate">{t.subject || getTicketMessage(t) || '—'}</td>
                   <td className="px-4 py-3">
                     {t.category && <span className="text-xs bg-gray-700 text-gray-300 px-2 py-0.5 rounded">{t.category}</span>}
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_STYLES[t.status] || 'bg-gray-500/20 text-gray-400'}`}>
-                      {t.status.replace(/_/g, ' ')}
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_STYLES[st] || 'bg-gray-500/20 text-gray-400'}`}>
+                      {st.replace(/_/g, ' ')}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{formatDate(t.createdAt, false)}</td>
@@ -123,10 +168,17 @@ export default function SupportPage() {
                     <button onClick={() => setSelected(t)} className="text-xs text-blue-400 hover:text-blue-300 underline">View</button>
                   </td>
                 </tr>
-              ))}
+              );})}
             </tbody>
           </table>
         </div>
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={tickets.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="tickets"
+        />
       </div>
 
       {/* Detail Drawer */}
@@ -140,32 +192,65 @@ export default function SupportPage() {
                 <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-white"><X className="w-5 h-5" /></button>
               </div>
 
-              <span className={`inline-block mb-4 text-xs px-3 py-1 rounded-full font-medium ${STATUS_STYLES[selected.status] || ''}`}>
-                {selected.status.replace(/_/g, ' ')}
+              <span className={`inline-block mb-4 text-xs px-3 py-1 rounded-full font-medium ${STATUS_STYLES[getTicketStatus(selected)] || ''}`}>
+                {getTicketStatus(selected).replace(/_/g, ' ')}
               </span>
 
               <SSection title="Ticket">
                 <SRow label="ID" value={selected.id} mono />
                 <SRow label="Subject" value={selected.subject || '—'} />
                 {selected.category && <SRow label="Category" value={selected.category} />}
+                {selected.jobId && <SRow label="Job ID" value={selected.jobId} mono />}
+                {selected.source && <SRow label="Source" value={selected.source} />}
                 {selected.priority && <SRow label="Priority" value={selected.priority} />}
                 <SRow label="Submitted" value={formatDate(selected.createdAt)} />
                 {selected.resolvedAt && <SRow label="Resolved" value={formatDate(selected.resolvedAt)} />}
               </SSection>
 
               <SSection title="User">
-                <SRow label="Name" value={selected.userName || '—'} />
-                <SRow label="Phone" value={selected.userPhone || '—'} />
+                <SRow label="Name" value={getTicketName(selected)} />
+                <SRow label="Phone" value={selected.userPhone || selected.phone || '—'} />
+                {selected.email && <SRow label="Email" value={selected.email} />}
                 <SRow label="User ID" value={selected.userId || '—'} mono />
               </SSection>
 
-              {selected.description && (
+              {getTicketMessage(selected) && (
                 <SSection title="Description">
                   <div className="px-4 py-3 text-gray-300 text-sm leading-relaxed whitespace-pre-wrap">
-                    {selected.description}
+                    {getTicketMessage(selected)}
                   </div>
                 </SSection>
               )}
+
+              <div className="pt-3 flex flex-wrap gap-2">
+                {getTicketStatus(selected) !== 'IN_PROGRESS' && (
+                  <button
+                    disabled={updatingStatus}
+                    onClick={() => updateTicketStatus(selected.id, 'IN_PROGRESS')}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-medium py-2.5 px-3 rounded-lg transition-colors"
+                  >
+                    Mark In Progress
+                  </button>
+                )}
+                {getTicketStatus(selected) !== 'RESOLVED' && (
+                  <button
+                    disabled={updatingStatus}
+                    onClick={() => updateTicketStatus(selected.id, 'RESOLVED')}
+                    className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-xs font-medium py-2.5 px-3 rounded-lg transition-colors"
+                  >
+                    Mark Resolved
+                  </button>
+                )}
+                {getTicketStatus(selected) !== 'CLOSED' && (
+                  <button
+                    disabled={updatingStatus}
+                    onClick={() => updateTicketStatus(selected.id, 'CLOSED')}
+                    className="bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-gray-200 text-xs font-medium py-2.5 px-3 rounded-lg transition-colors"
+                  >
+                    Close
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

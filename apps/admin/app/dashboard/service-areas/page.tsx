@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, addDoc, updateDoc, doc, deleteDoc, where, getDocs } from 'firebase/firestore';
+import { collection, onSnapshot, query, addDoc, updateDoc, doc, deleteDoc, limit, orderBy, getDocs } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { MapPin, CheckCircle2, Info, Plus, Edit3, Trash2, X, Save, RefreshCw } from 'lucide-react';
 
@@ -35,17 +35,36 @@ export default function ServiceAreasPage() {
       
       // Fetch all workers to compute counts and avoid index issues
       try {
-        const workersSnap = await getDocs(query(collection(db, 'workers')));
+        const workersSnap = await getDocs(
+          query(collection(db, 'workers'), orderBy('createdAt', 'desc'), limit(500))
+        );
         const workers = workersSnap.docs
           .map(d => d.data())
-          .filter(w => w.verificationStatus === 'APPROVED');
-          
-        
+          .filter(w => ['ACTIVE', 'APPROVED', 'VERIFIED'].includes(w.verificationStatus));
+
         const counts: Record<string, number> = {};
         areaData.forEach(area => {
+          const areaName = (area.name || '').trim().toLowerCase();
+          const areaDistrict = (area.district || '').trim().toLowerCase();
           counts[area.id] = workers.filter(w => {
-             const addr = w.address?.toLowerCase() || '';
-             return addr.includes(area.name.toLowerCase()) || addr.includes(area.district.toLowerCase());
+            const addrParts = [
+              typeof w.address === 'string' ? w.address : '',
+              w.address?.tehsil,
+              w.address?.block,
+              w.address?.village,
+              w.address?.district,
+              w.addressString,
+              w.registeredLocation?.tehsil,
+              w.registeredLocation?.block,
+              w.registeredLocation?.village,
+              w.registeredLocation?.district,
+            ]
+              .filter(Boolean)
+              .map(v => String(v).trim().toLowerCase())
+              .join(' ');
+            if (areaName && addrParts.includes(areaName)) return true;
+            if (!areaName && areaDistrict && addrParts.includes(areaDistrict)) return true;
+            return false;
           }).length;
         });
         setWorkerCounts(counts);
@@ -65,7 +84,12 @@ export default function ServiceAreasPage() {
   const openModal = (area?: ServiceArea) => {
     if (area) {
       setEditingId(area.id);
-      setFormData({ name: area.name, district: area.district, state: area.state, active: area.active });
+      setFormData({
+        name: (area.name || '').trim(),
+        district: (area.district || '').trim(),
+        state: (area.state || '').trim(),
+        active: area.active,
+      });
     } else {
       setEditingId(null);
       setFormData({ name: '', district: 'Uttarkashi', state: 'Uttarakhand', active: true });
@@ -75,14 +99,20 @@ export default function ServiceAreasPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim()) return;
+    const cleaned = {
+      name: formData.name.trim(),
+      district: formData.district.trim(),
+      state: formData.state.trim(),
+      active: formData.active,
+    };
+    if (!cleaned.name || !cleaned.district || !cleaned.state) return;
     setSaving(true);
     try {
       const db = getFirebaseDb();
       if (editingId) {
-        await updateDoc(doc(db, 'service_areas', editingId), formData);
+        await updateDoc(doc(db, 'service_areas', editingId), cleaned);
       } else {
-        await addDoc(collection(db, 'service_areas'), formData);
+        await addDoc(collection(db, 'service_areas'), cleaned);
       }
       setShowModal(false);
     } catch (error) {

@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
-import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
+import { AppShell } from '@/components/layout/AppShell';
 import { FirebaseProvider } from '@/components/providers/FirebaseProvider';
 import { AuthProvider } from '@/components/providers/AuthProvider';
+import { LanguageProvider } from '@/components/providers/LanguageProvider';
+import { PwaProvider } from '@/components/providers/PwaProvider';
+import { RoleModeProvider } from '@/components/providers/RoleModeProvider';
 import { siteConfig } from '@/config/site';
 
 const inter = Inter({
@@ -72,6 +74,14 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: 'cover' as const,
+  themeColor: '#1d4ed8',
+};
+
 export default function RootLayout({
   children,
 }: {
@@ -81,19 +91,27 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="canonical" href={siteConfig.url} />
-        <meta name="theme-color" content="#1E40AF" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="theme-color" content="#2563eb" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
       </head>
       <body
         className={`${inter.variable} ${plusJakarta.variable} font-inter antialiased bg-white text-gray-900`}
       >
-        <AuthProvider>
-          <FirebaseProvider>
-            <Header />
-            <main className="min-h-screen">{children}</main>
-            <Footer />
-          </FirebaseProvider>
-        </AuthProvider>
+        <LanguageProvider>
+          <AuthProvider>
+            <FirebaseProvider>
+              <PwaProvider>
+                <RoleModeProvider>
+                  <AppShell>{children}</AppShell>
+                </RoleModeProvider>
+              </PwaProvider>
+            </FirebaseProvider>
+          </AuthProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

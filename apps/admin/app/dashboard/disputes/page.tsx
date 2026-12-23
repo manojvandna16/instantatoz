@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot, query, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query, doc, updateDoc, addDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { getFirebaseDb } from '@/lib/firebase';
 import { Scale, Search, Eye, X, AlertTriangle } from 'lucide-react';
 import { formatDate } from '@/lib/date-utils';
 import { useAuth } from '@/lib/auth-context';
+import LoadMoreBar from '@/components/common/LoadMoreBar';
 
 interface Dispute {
   id: string;
@@ -43,34 +44,107 @@ export default function DisputesPage() {
   const [updating, setUpdating] = useState(false);
   const [resolution, setResolution] = useState('');
   const [refundAmt, setRefundAmt] = useState('');
+  const [autoRefund, setAutoRefund] = useState(true);
+  const [pageLimit, setPageLimit] = useState(50);
 
   useEffect(() => {
     const db = getFirebaseDb();
-    const q = query(collection(db, 'disputes'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'disputes'), orderBy('createdAt', 'desc'), limit(pageLimit));
     const unsub = onSnapshot(q, snap => {
-      setDisputes(snap.docs.map(d => ({ id: d.id, ...d.data() } as Dispute)));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Dispute));
+      list.sort((a, b) => {
+        const ms = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(v || '') || 0);
+        return ms(b.createdAt) - ms(a.createdAt);
+      });
+      setDisputes(list);
       setLoading(false);
     }, () => setLoading(false));
     return unsub;
-  }, []);
+  }, [pageLimit]);
 
   async function resolveDispute(id: string, outcome: string) {
     if (!resolution.trim()) { alert('Please enter a resolution note'); return; }
     setUpdating(true);
     try {
       const db = getFirebaseDb();
+      const parsedRefund = refundAmt ? parseFloat(refundAmt) : 0;
+
+      if (autoRefund && parsedRefund > 0 && selected?.jobId && (outcome === 'RESOLVED_CUSTOMER' || outcome === 'RESOLVED_SPLIT')) {
+        const jobSnap = await getDoc(doc(db, 'jobs', selected.jobId));
+        const paymentId = jobSnap.exists() ? jobSnap.data()?.paymentId : null;
+        if (paymentId && !String(paymentId).startsWith('pay_simulated_')) {
+          const rRes = await fetch('/api/finance/refunds', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              paymentId,
+              refundAmount: parsedRefund,
+              reason: `Dispute ${outcome}: ${resolution.trim()}`,
+              jobId: selected.jobId,
+            }),
+          });
+          const rData = await rRes.json();
+          if (!rRes.ok) {
+            throw new Error(rData.error || 'Automatic Razorpay refund failed');
+          }
+        }
+      }
+
       await updateDoc(doc(db, 'disputes', id), {
         status: outcome,
         resolution: resolution.trim(),
-        refundAmount: refundAmt ? parseFloat(refundAmt) : null,
+        refundAmount: parsedRefund > 0 ? parsedRefund : null,
         resolvedAt: new Date(),
         resolvedBy: adminUser?.email || adminUser?.uid,
       });
+
+      if (selected?.jobId) {
+        const targetAction = outcome === 'RESOLVED_CUSTOMER' && parsedRefund > 0 ? 'MARK_REFUNDED' : 'COMPLETE';
+        await fetch(`/api/jobs/${selected.jobId}/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: targetAction,
+            reason: `Dispute ${outcome}: ${resolution.trim()}`,
+          }),
+        }).catch(() => {});
+      }
+
+      await addDoc(collection(db, 'audit_logs'), {
+        adminId: adminUser?.uid || 'admin',
+        adminRole: adminUser?.role || 'ADMIN',
+        action: 'DISPUTE_RESOLVED',
+        targetId: id,
+        newValue: { status: outcome, refundAmount: parsedRefund || null },
+        reason: resolution.trim(),
+        timestamp: serverTimestamp(),
+      });
+
+      const notifyDisputeTargets = [selected?.customerId, selected?.workerId].filter(Boolean) as string[];
+      await Promise.all(
+        notifyDisputeTargets.map((targetUid) =>
+          fetch('/api/send-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              targetUserId: targetUid,
+              title: 'Dispute Resolved by Admin ⚖️',
+              body: `Outcome: ${outcome.replace(/_/g, ' ')}${parsedRefund > 0 ? ` · Refund ₹${parsedRefund}` : ''}. Note: ${resolution.trim()}`,
+              type: 'SYSTEM',
+              link: selected?.jobId ? `/jobs/${selected.jobId}` : '/notifications',
+            }),
+          }).catch(() => {})
+        )
+      );
+
       setSelected(null);
       setResolution('');
       setRefundAmt('');
-    } catch { alert('Failed to update dispute'); }
-    finally { setUpdating(false); }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update dispute');
+    } finally {
+      setUpdating(false);
+    }
   }
 
   const filtered = disputes.filter(d => {
@@ -154,6 +228,13 @@ export default function DisputesPage() {
             </tbody>
           </table>
         </div>
+        <LoadMoreBar
+          shownCount={filtered.length}
+          loadedCount={disputes.length}
+          pageLimit={pageLimit}
+          onLoadMore={() => setPageLimit((l) => l + 50)}
+          label="disputes"
+        />
       </div>
 
       {/* Drawer */}
@@ -214,6 +295,17 @@ export default function DisputesPage() {
                     <input type="number" value={refundAmt} onChange={e => setRefundAmt(e.target.value)}
                       placeholder="0" min="0"
                       className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" />
+                    {parseFloat(refundAmt || '0') > 0 && selected.jobId && (
+                      <label className="flex items-center gap-2 text-xs text-amber-300 mt-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={autoRefund}
+                          onChange={e => setAutoRefund(e.target.checked)}
+                          className="rounded border-gray-700 bg-gray-800 text-blue-600"
+                        />
+                        Auto-issue Razorpay refund for linked job
+                      </label>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2">

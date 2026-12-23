@@ -19,18 +19,52 @@ export async function GET(request: Request) {
   try {
     const db = adminDb();
 
-    // Fetch all collections in parallel
-    const [paymentsSnap, jobsSnap, workersSnap, usersSnap, payoutsSnap] = await Promise.all([
-      db.collection('payments').get(),
-      db.collection('jobs').get(),
-      db.collection('workers').get(),
-      db.collection('users').get(),
-      db.collection('payouts').get(),
-    ]);
-
     const fromDate = from ? new Date(from) : null;
     const toDate = to ? new Date(to) : null;
     toDate?.setHours(23, 59, 59, 999);
+
+    let paymentsQuery: FirebaseFirestore.Query = db.collection('payments');
+    let jobsQuery: FirebaseFirestore.Query = db.collection('jobs');
+    if (fromDate) {
+      paymentsQuery = paymentsQuery.where('createdAt', '>=', fromDate);
+      jobsQuery = jobsQuery.where('createdAt', '>=', fromDate);
+    }
+    if (toDate) {
+      paymentsQuery = paymentsQuery.where('createdAt', '<=', toDate);
+      jobsQuery = jobsQuery.where('createdAt', '<=', toDate);
+    }
+
+    const [
+      paymentsSnap,
+      jobsSnap,
+      pendingPayoutsSnap,
+      totalUsersCount,
+      totalWorkersCount,
+      verifiedWorkersCount,
+      activeJobsCount,
+      completedJobsAllCount,
+      cancelledJobsAllCount,
+      refundedJobsAllCount,
+      disputedJobsAllCount,
+      inProgressJobsAllCount,
+      findingJobsAllCount,
+      assignedJobsAllCount,
+    ] = await Promise.all([
+      paymentsQuery.orderBy('createdAt', 'desc').limit(1000).get(),
+      jobsQuery.orderBy('createdAt', 'desc').limit(1000).get(),
+      db.collection('payouts').where('payoutStatus', '==', 'PENDING').limit(500).get(),
+      db.collection('users').count().get(),
+      db.collection('workers').count().get(),
+      db.collection('workers').where('verificationStatus', 'in', ['ACTIVE', 'APPROVED', 'VERIFIED']).count().get(),
+      db.collection('jobs').where('status', 'in', ['FINDING_WORKERS', 'SEARCHING', 'BROADCASTING', 'ACCEPTED', 'WORKER_ASSIGNED', 'FULLY_ASSIGNED', 'WORKER_ARRIVING', 'WORKER_ARRIVED', 'OTP_VERIFIED', 'IN_PROGRESS', 'NEEDS_RESOLUTION']).count().get(),
+      db.collection('jobs').where('status', '==', 'COMPLETED').count().get(),
+      db.collection('jobs').where('status', '==', 'CANCELLED').count().get(),
+      db.collection('jobs').where('status', '==', 'REFUNDED').count().get(),
+      db.collection('jobs').where('status', '==', 'DISPUTED').count().get(),
+      db.collection('jobs').where('status', 'in', ['IN_PROGRESS', 'OTP_VERIFIED']).count().get(),
+      db.collection('jobs').where('status', 'in', ['FINDING_WORKERS', 'SEARCHING', 'BROADCASTING', 'CREATED']).count().get(),
+      db.collection('jobs').where('status', 'in', ['WORKER_ASSIGNED', 'FULLY_ASSIGNED', 'WORKER_ARRIVING', 'WORKER_ARRIVED', 'ACCEPTED', 'NEEDS_RESOLUTION']).count().get(),
+    ]);
 
     function inRange(ts: any): boolean {
       if (!fromDate && !toDate) return true;
@@ -46,43 +80,57 @@ export async function GET(request: Request) {
     const realPayments = allPayments.filter(p => !isMock(p));
     const rangePayments = realPayments.filter(p => inRange(p.createdAt));
 
-    const capturedPayments = rangePayments.filter((p: any) => p.status === 'CAPTURED');
+    const revenuePayments = rangePayments.filter((p: any) => ['CAPTURED', 'PARTIALLY_REFUNDED'].includes(p.status));
     const refundedPayments = rangePayments.filter((p: any) => ['REFUNDED', 'PARTIALLY_REFUNDED'].includes(p.status));
 
-    const totalRevenue = capturedPayments.reduce((s: number, p: any) => s + (p.grossAmount || 0), 0);
-    const totalCommission = capturedPayments.reduce((s: number, p: any) => s + (p.platformCommission || 0), 0);
-    const totalWorkerEarnings = capturedPayments.reduce((s: number, p: any) => s + (p.workerPayable || 0), 0);
-    const totalRefundAmount = refundedPayments.reduce((s: number, p: any) => s + (p.refundAmount || p.grossAmount || 0), 0);
-    const totalGatewayFees = capturedPayments.reduce((s: number, p: any) => s + (p.gatewayFee || 0), 0);
+    const netPaymentAmounts = (p: any) => {
+      const gross = Number(p.grossAmount || 0);
+      const refunded = p.status === 'PARTIALLY_REFUNDED' ? Number(p.refundAmount || p.amountRefunded || 0) : 0;
+      const netGross = Math.max(0, gross - refunded);
+      const ratio = gross > 0 ? netGross / gross : 0;
+      return {
+        gross: netGross,
+        commission: Math.round(Number(p.platformCommission || 0) * ratio * 100) / 100,
+        workerPayable: Math.round(Number(p.workerPayable || 0) * ratio * 100) / 100,
+        fee: Number(p.gatewayFee || 0),
+      };
+    };
+
+    const totalRevenue = Math.round(revenuePayments.reduce((s: number, p: any) => s + netPaymentAmounts(p).gross, 0) * 100) / 100;
+    const totalCommission = Math.round(revenuePayments.reduce((s: number, p: any) => s + netPaymentAmounts(p).commission, 0) * 100) / 100;
+    const totalWorkerEarnings = Math.round(revenuePayments.reduce((s: number, p: any) => s + netPaymentAmounts(p).workerPayable, 0) * 100) / 100;
+    const totalRefundAmount = refundedPayments.reduce((s: number, p: any) => s + Number(p.refundAmount || p.amountRefunded || p.grossAmount || 0), 0);
+    const totalGatewayFees = revenuePayments.reduce((s: number, p: any) => s + Number(p.gatewayFee || 0), 0);
 
     // Jobs
     const allJobs = jobsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
     const rangeJobs = allJobs.filter(j => inRange(j.createdAt));
     const completedJobs = rangeJobs.filter((j: any) => j.status === 'COMPLETED').length;
     const cancelledJobs = rangeJobs.filter((j: any) => j.status === 'CANCELLED').length;
-    const activeJobs = allJobs.filter((j: any) => !['COMPLETED', 'CANCELLED'].includes(j.status)).length;
+    const activeJobs = activeJobsCount.data().count;
 
-    // Workers
-    const allWorkers = workersSnap.docs.map(d => d.data()) as any[];
-    const verifiedWorkers = allWorkers.filter(w => w.verificationStatus === 'APPROVED').length;
+    // Workers & Users (via server count aggregations)
+    const verifiedWorkers = verifiedWorkersCount.data().count;
 
     // Payouts
-    const allPayouts = payoutsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
-    const realPayouts = allPayouts.filter(p => !isMock(p));
-    const pendingPayouts = realPayouts.filter((p: any) => p.payoutStatus === 'PENDING');
-    const pendingPayoutAmount = pendingPayouts.reduce((s: number, p: any) => s + (p.workerPayable || 0), 0);
+    const realPayouts = pendingPayoutsSnap.docs.map(d => ({ id: d.id, ...d.data() } as any)).filter(p => !isMock(p));
+    const pendingPayouts = realPayouts;
+    const pendingPayoutAmount = pendingPayouts.reduce((s: number, p: any) => s + Number(p.workerPayable ?? p.grossAmount ?? 0), 0);
 
-    // Time-series revenue (group by day for last 30d)
+    // Time-series revenue (honors range if filtered, otherwise last 30d)
     const last30 = realPayments
       .filter(p => {
+        if (!['CAPTURED', 'PARTIALLY_REFUNDED'].includes((p as any).status)) return false;
+        if (fromDate || toDate) return inRange(p.createdAt);
         const d = p.createdAt?.toDate?.() ?? (p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000) : null);
         if (!d) return false;
         const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30);
-        return d >= cutoff && (p as any).status === 'CAPTURED';
+        return d >= cutoff;
       })
       .map((p: any) => {
         const d = p.createdAt?.toDate?.() ?? new Date(p.createdAt?.seconds * 1000);
-        return { date: d.toISOString().split('T')[0], revenue: p.grossAmount || 0, commission: p.platformCommission || 0 };
+        const n = netPaymentAmounts(p);
+        return { date: d.toISOString().split('T')[0], revenue: n.gross, commission: n.commission };
       });
 
     // Group by date
@@ -97,13 +145,19 @@ export async function GET(request: Request) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, vals]) => ({ date, ...vals }));
 
-    // Job status distribution
+    const findingCount = findingJobsAllCount.data().count;
+    const assignedCount = assignedJobsAllCount.data().count;
+    const inProgressCount = inProgressJobsAllCount.data().count;
     const jobStatusCounts = {
-      COMPLETED: allJobs.filter((j: any) => j.status === 'COMPLETED').length,
-      CANCELLED: allJobs.filter((j: any) => j.status === 'CANCELLED').length,
-      IN_PROGRESS: allJobs.filter((j: any) => j.status === 'IN_PROGRESS').length,
-      BROADCASTING: allJobs.filter((j: any) => j.status === 'BROADCASTING').length,
-      ACCEPTED: allJobs.filter((j: any) => j.status === 'ACCEPTED').length,
+      COMPLETED: completedJobsAllCount.data().count,
+      CANCELLED: cancelledJobsAllCount.data().count,
+      REFUNDED: refundedJobsAllCount.data().count,
+      DISPUTED: disputedJobsAllCount.data().count,
+      IN_PROGRESS: inProgressCount,
+      FINDING_WORKERS: findingCount,
+      WORKER_ASSIGNED: assignedCount,
+      BROADCASTING: findingCount,
+      ACCEPTED: assignedCount,
     };
 
     return NextResponse.json({
@@ -118,7 +172,7 @@ export async function GET(request: Request) {
         netPlatformRevenue: totalCommission - totalGatewayFees,
         // Counts
         totalPayments: rangePayments.length,
-        capturedPayments: capturedPayments.length,
+        capturedPayments: revenuePayments.length,
         failedPayments: rangePayments.filter((p: any) => p.status === 'FAILED').length,
         refundedCount: refundedPayments.length,
         // Jobs
@@ -128,8 +182,8 @@ export async function GET(request: Request) {
         activeJobs,
         completionRate: rangeJobs.length > 0 ? Math.round((completedJobs / rangeJobs.length) * 100) : 0,
         // Users & Workers
-        totalUsers: usersSnap.size,
-        totalWorkers: workersSnap.size,
+        totalUsers: totalUsersCount.data().count,
+        totalWorkers: totalWorkersCount.data().count,
         verifiedWorkers,
         // Payouts
         pendingPayouts: pendingPayouts.length,

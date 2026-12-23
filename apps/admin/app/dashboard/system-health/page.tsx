@@ -91,11 +91,16 @@ export default function SystemHealthPage() {
     try {
       const t0 = performance.now();
       const res = await fetch('/api/health/razorpay', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
       const ms = Math.round(performance.now() - t0);
       if (res.ok) {
-        update('Razorpay Gateway', { status: 'healthy', latencyMs: ms, detail: `Connected · ${ms}ms` });
+        update('Razorpay Gateway', {
+          status: 'healthy',
+          latencyMs: ms,
+          detail: `${data.mode ? data.mode + ' mode · ' : ''}Connected · ${ms}ms`,
+        });
       } else {
-        update('Razorpay Gateway', { status: 'degraded', detail: `HTTP ${res.status}` });
+        update('Razorpay Gateway', { status: 'degraded', detail: data.error || `HTTP ${res.status}` });
       }
     } catch {
       update('Razorpay Gateway', { status: 'degraded', detail: 'Health check not configured' });
@@ -126,11 +131,15 @@ export default function SystemHealthPage() {
     runHealthChecks(); 
     
     // Telemetry Listener
+    const getMs = (v: any) => v?.toMillis?.() ?? (v?.seconds ? v.seconds * 1000 : Date.parse(String(v || '')) || 0);
     const db = getFirebaseDb();
     const q = query(collection(db, 'app_errors'), orderBy('timestamp', 'desc'), limit(50));
     const unsub = onSnapshot(q, snap => {
-      setAppErrors(snap.docs.map(d => ({ id: d.id, ...d.data() } as AppError)));
-    });
+      const list = snap.docs
+        .map(d => ({ id: d.id, ...d.data() } as AppError))
+        .sort((a, b) => getMs(b.timestamp) - getMs(a.timestamp));
+      setAppErrors(list);
+    }, () => {});
     return unsub;
   }, []);
 
@@ -191,6 +200,35 @@ export default function SystemHealthPage() {
             );
           })}
         </div>
+
+        {services.find(s => s.name === 'Razorpay Gateway' && s.status !== 'healthy' && s.status !== 'checking') && (
+          <div className="mt-3 bg-amber-950/30 border border-amber-800/40 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-amber-200 space-y-1">
+              <p className="font-semibold text-amber-300">Razorpay Keys Required in Admin Vercel Settings</p>
+              <p className="text-amber-200/80">
+                Add <code className="bg-black/30 px-1.5 py-0.5 rounded">RAZORPAY_KEY_ID</code> and <code className="bg-black/30 px-1.5 py-0.5 rounded">RAZORPAY_KEY_SECRET</code> to the <strong>admin</strong> Vercel project so Admin Refunds &amp; Payment Inspection can authenticate with Razorpay.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href="https://dashboard.razorpay.com/app/keys"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-medium px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-white rounded-lg border border-gray-700"
+              >
+                Razorpay Keys
+              </a>
+              <a
+                href="https://vercel.com/manoj-bhatts-projects-ce5a4d19/admin/settings/environment-variables"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-medium px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg"
+              >
+                Add in Vercel Admin
+              </a>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Mobile App Telemetry (New Section) */}
